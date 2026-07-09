@@ -7,7 +7,8 @@ from telegram.ext import Application, MessageHandler, filters, ContextTypes
 import os
 from dotenv import load_dotenv
 from app.ai import process_message
-from app.database import add_tarefa, list_tarefas, complete_tarefa, add_gasto, list_gastos
+from app.database import add_tarefa, list_tarefas, complete_tarefa, add_gasto, list_gastos, add_lembrete, list_lembretes
+from app.scheduler import init_scheduler, agendar_lembrete
 
 load_dotenv()
 
@@ -48,16 +49,13 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             valor = float(data.get("valor", 0))
             if valor > 0:
                 data_gasto = None
-
                 if data.get("data_gasto"):
                     data_gasto = datetime.strptime(data["data_gasto"], "%Y-%m-%d")
                 else:
                     msg_lower = user_message.lower()
-
                     if "ontem" in msg_lower:
                         data_gasto = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=1)
                     else:
-                        # Detecta dia da semana passado
                         dias_semana = {
                             "segunda": 0, "terca": 1, "terça": 1,
                             "quarta": 2, "quinta": 3, "sexta": 4,
@@ -71,8 +69,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                     dias_atras = 7
                                 data_gasto = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=dias_atras)
                                 break
-
-                        # Detecta data no formato DD/MM ou DD/MM/YYYY
                         if data_gasto is None:
                             match = re.search(r'(\d{1,2})/(\d{1,2})(?:/(\d{4}))?', user_message)
                             if match:
@@ -83,11 +79,31 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                     data_gasto = datetime(ano, mes, dia)
                                 except ValueError:
                                     pass
-
                 print(f">>> data_gasto: {data_gasto}", flush=True)
                 add_gasto(data.get("descricao", user_message), valor, data.get("categoria", "outros"), data_gasto)
             else:
                 message = "Nao consegui identificar o valor. Pode repetir?"
+
+        elif action == "add_reminder":
+            descricao = data.get("descricao", user_message)
+            data_hora_str = data.get("data_hora")
+            recorrente = data.get("recorrente", False)
+            frequencia = data.get("frequencia")
+
+            if data_hora_str:
+                data_hora = datetime.strptime(data_hora_str, "%Y-%m-%d %H:%M")
+                lembrete_id = add_lembrete(user_id, descricao, data_hora, recorrente, frequencia)
+                agendar_lembrete(user_id, descricao, data_hora, lembrete_id, recorrente, frequencia)
+            else:
+                message = "Nao consegui identificar a data/hora. Pode repetir?"
+
+        elif action == "list_reminders":
+            lembretes = list_lembretes(user_id)
+            if lembretes:
+                lista = "\n".join([f"{l.id}. {l.descricao} - {l.data_hora.strftime('%d/%m %H:%M')}" + (" 🔁" if l.recorrente else "") for l in lembretes])
+                message = f"🔔 Lembretes:\n{lista}"
+            else:
+                message = "Nenhum lembrete ativo!"
 
         elif action == "list_expenses":
             data_inicio = None
@@ -113,5 +129,6 @@ def run_bot():
     token = os.getenv("TELEGRAM_TOKEN")
     app = Application.builder().token(token).build()
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    app.post_init = lambda a: init_scheduler(a)
     print("Botzinho rodando...")
     app.run_polling()

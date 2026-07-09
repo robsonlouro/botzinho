@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime
+from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime, Boolean
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from datetime import datetime
@@ -17,8 +17,8 @@ class Tarefa(Base):
     __tablename__ = "tarefas"
     id = Column(Integer, primary_key=True)
     descricao = Column(String)
-    categoria = Column(String)  # pessoal ou profissional
-    status = Column(String, default="aberta")  # aberta ou concluida
+    categoria = Column(String)
+    status = Column(String, default="aberta")
     criada_em = Column(DateTime, default=datetime.now)
 
 class Gasto(Base):
@@ -27,6 +27,17 @@ class Gasto(Base):
     descricao = Column(String)
     valor = Column(Float)
     categoria = Column(String)
+    criado_em = Column(DateTime, default=datetime.now)
+
+class Lembrete(Base):
+    __tablename__ = "lembretes"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer)
+    descricao = Column(String)
+    data_hora = Column(DateTime)
+    recorrente = Column(Boolean, default=False)
+    frequencia = Column(String, nullable=True)  # diario, semanal, etc
+    ativo = Column(Boolean, default=True)
     criado_em = Column(DateTime, default=datetime.now)
 
 def init_db():

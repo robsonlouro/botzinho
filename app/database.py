@@ -1,4 +1,4 @@
-from app.models import SessionLocal, Tarefa, Gasto, init_db
+from app.models import SessionLocal, Tarefa, Gasto, Lembrete, init_db
 from datetime import datetime, timedelta
 
 init_db()
@@ -47,3 +47,41 @@ def list_gastos(data_inicio=None, data_fim=None):
     db.close()
     total = sum(g.valor for g in gastos)
     return total, gastos
+
+def add_lembrete(user_id, descricao, data_hora, recorrente=False, frequencia=None):
+    db = SessionLocal()
+    lembrete = Lembrete(
+        user_id=user_id,
+        descricao=descricao,
+        data_hora=data_hora,
+        recorrente=recorrente,
+        frequencia=frequencia
+    )
+    db.add(lembrete)
+    db.commit()
+    lembrete_id = lembrete.id
+    db.close()
+    return lembrete_id
+
+def list_lembretes(user_id):
+    db = SessionLocal()
+    lembretes = db.query(Lembrete).filter(
+        Lembrete.user_id == user_id,
+        Lembrete.ativo == True
+    ).order_by(Lembrete.data_hora).all()
+    db.close()
+    return lembretes
+
+def desativar_lembrete(lembrete_id):
+    db = SessionLocal()
+    lembrete = db.query(Lembrete).filter(Lembrete.id == lembrete_id).first()
+    if lembrete:
+        lembrete.ativo = False
+        db.commit()
+    db.close()
+
+def get_lembretes_ativos():
+    db = SessionLocal()
+    lembretes = db.query(Lembrete).filter(Lembrete.ativo == True).all()
+    db.close()
+    return lembretes
