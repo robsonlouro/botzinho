@@ -1,0 +1,33 @@
+from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import sessionmaker
+from datetime import datetime
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///botzinho.db")
+
+engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+SessionLocal = sessionmaker(bind=engine)
+Base = declarative_base()
+
+class Tarefa(Base):
+    __tablename__ = "tarefas"
+    id = Column(Integer, primary_key=True)
+    descricao = Column(String)
+    categoria = Column(String)  # pessoal ou profissional
+    status = Column(String, default="aberta")  # aberta ou concluida
+    criada_em = Column(DateTime, default=datetime.now)
+
+class Gasto(Base):
+    __tablename__ = "gastos"
+    id = Column(Integer, primary_key=True)
+    descricao = Column(String)
+    valor = Column(Float)
+    categoria = Column(String)
+    criado_em = Column(DateTime, default=datetime.now)
+
+def init_db():
+    Base.metadata.create_all(engine)
