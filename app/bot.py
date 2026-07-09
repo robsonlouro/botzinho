@@ -1,6 +1,7 @@
 import json
 import logging
-from datetime import datetime
+import re
+from datetime import datetime, timedelta
 from telegram import Update
 from telegram.ext import Application, MessageHandler, filters, ContextTypes
 import os
@@ -21,6 +22,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     try:
         response_str = process_message(user_id, user_message)
+        print(f">>> AI JSON: {response_str}", flush=True)
         response = json.loads(response_str)
         action = response.get("action")
         message = response.get("message", "Nao entendi, pode repetir?")
@@ -46,8 +48,43 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             valor = float(data.get("valor", 0))
             if valor > 0:
                 data_gasto = None
+
                 if data.get("data_gasto"):
                     data_gasto = datetime.strptime(data["data_gasto"], "%Y-%m-%d")
+                else:
+                    msg_lower = user_message.lower()
+
+                    if "ontem" in msg_lower:
+                        data_gasto = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=1)
+                    else:
+                        # Detecta dia da semana passado
+                        dias_semana = {
+                            "segunda": 0, "terca": 1, "terça": 1,
+                            "quarta": 2, "quinta": 3, "sexta": 4,
+                            "sabado": 5, "sábado": 5, "domingo": 6
+                        }
+                        for nome, num in dias_semana.items():
+                            if nome in msg_lower and "passad" in msg_lower:
+                                hoje_num = datetime.now().weekday()
+                                dias_atras = (hoje_num - num) % 7
+                                if dias_atras == 0:
+                                    dias_atras = 7
+                                data_gasto = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=dias_atras)
+                                break
+
+                        # Detecta data no formato DD/MM ou DD/MM/YYYY
+                        if data_gasto is None:
+                            match = re.search(r'(\d{1,2})/(\d{1,2})(?:/(\d{4}))?', user_message)
+                            if match:
+                                dia = int(match.group(1))
+                                mes = int(match.group(2))
+                                ano = int(match.group(3)) if match.group(3) else datetime.now().year
+                                try:
+                                    data_gasto = datetime(ano, mes, dia)
+                                except ValueError:
+                                    pass
+
+                print(f">>> data_gasto: {data_gasto}", flush=True)
                 add_gasto(data.get("descricao", user_message), valor, data.get("categoria", "outros"), data_gasto)
             else:
                 message = "Nao consegui identificar o valor. Pode repetir?"
@@ -68,7 +105,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     except Exception as e:
         message = "Ocorreu um erro, tente novamente."
-        logging.error(f"Erro: {e}")
+        print(f">>> ERRO: {e}", flush=True)
 
     await update.message.reply_text(message)
 
