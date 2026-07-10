@@ -3,12 +3,14 @@ from datetime import datetime, timedelta
 
 init_db()
 
-def add_tarefa(descricao, categoria):
+def add_tarefa(descricao, categoria, prazo=None):
     db = SessionLocal()
-    tarefa = Tarefa(descricao=descricao, categoria=categoria)
+    tarefa = Tarefa(descricao=descricao, categoria=categoria, prazo=prazo)
     db.add(tarefa)
     db.commit()
+    tarefa_id = tarefa.id
     db.close()
+    return tarefa_id
 
 def list_tarefas(categoria=None):
     db = SessionLocal()

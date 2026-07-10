@@ -19,6 +19,7 @@ class Tarefa(Base):
     descricao = Column(String)
     categoria = Column(String)
     status = Column(String, default="aberta")
+    prazo = Column(DateTime, nullable=True)
     criada_em = Column(DateTime, default=datetime.now)
 
 class Gasto(Base):
@@ -36,9 +37,9 @@ class Lembrete(Base):
     descricao = Column(String)
     data_hora = Column(DateTime)
     recorrente = Column(Boolean, default=False)
-    frequencia = Column(String, nullable=True)  # diario, semanal, etc
+    frequencia = Column(String, nullable=True)
     ativo = Column(Boolean, default=True)
-    criado_em = Column(DateTime, default=datetime.now)
+    criada_em = Column(DateTime, default=datetime.now)
 
 def init_db():
     Base.metadata.create_all(engine)

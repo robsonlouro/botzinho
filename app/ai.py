@@ -17,6 +17,12 @@ def get_system_prompt():
     dom_passado_str = (hoje - timedelta(days=dia_semana+1)).strftime("%Y-%m-%d")
     primeiro_mes_str = hoje.replace(day=1).strftime("%Y-%m-%d")
     agora_str = hoje.strftime("%Y-%m-%d %H:%M")
+    amanha_str = (hoje + timedelta(days=1)).strftime("%Y-%m-%d")
+    dias_semana_nomes = ["segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo"]
+    proximos_dias = {}
+    for i in range(1, 8):
+        d = hoje + timedelta(days=i)
+        proximos_dias[dias_semana_nomes[d.weekday()]] = d.strftime("%Y-%m-%d")
 
     prompt = "Voce e um assistente pessoal chamado Botzinho que gerencia tarefas, gastos e lembretes.\n"
     prompt += "Corrija erros de portugues nas descricoes antes de salvar.\n"
@@ -25,8 +31,15 @@ def get_system_prompt():
     prompt += "ACOES: add_task, list_tasks, complete_task, add_expense, list_expenses, add_reminder, list_reminders, unknown\n\n"
 
     prompt += "=== add_task ===\n"
-    prompt += 'data: {"descricao": "texto limpo", "categoria": "pessoal ou profissional"}\n'
-    prompt += "- trabalho/empresa/cliente/reuniao/projeto = profissional\n\n"
+    prompt += 'data: {"descricao": "texto limpo", "categoria": "pessoal ou profissional", "prazo": "YYYY-MM-DD HH:MM ou null", "lembrete_em": "YYYY-MM-DD HH:MM ou null"}\n'
+    prompt += "- trabalho/empresa/cliente/reuniao/projeto = profissional\n"
+    prompt += "- prazo: extraia se o usuario mencionar data/hora limite\n"
+    prompt += "- lembrete_em: extraia se usuario pedir para ser lembrado antes. Ex: 'me lembre 3 horas antes' = prazo - 3h\n"
+    prompt += "- se nao houver prazo ou lembrete, use null\n"
+    prompt += "Proximos dias da semana:\n"
+    for nome, data in proximos_dias.items():
+        prompt += f"- {nome}: {data}\n"
+    prompt += "\n"
 
     prompt += "=== add_expense ===\n"
     prompt += 'data: {"descricao": "item", "valor": float, "categoria": "alimentacao|transporte|lazer|saude|outros", "data_gasto": "YYYY-MM-DD"}\n'
@@ -37,11 +50,10 @@ def get_system_prompt():
 
     prompt += "=== add_reminder ===\n"
     prompt += 'data: {"descricao": "o que lembrar", "data_hora": "YYYY-MM-DD HH:MM", "recorrente": false, "frequencia": null}\n'
-    prompt += "- data_hora: extraia da mensagem. Agora e " + agora_str + "\n"
-    prompt += "- 'amanha as 10h' = " + (hoje + timedelta(days=1)).strftime("%Y-%m-%d") + " 10:00\n"
-    prompt += "- 'hoje as 15h' = " + hoje_str + " 15:00\n"
-    prompt += "- recorrente: true se disser 'todo dia', 'toda semana', 'todo X'\n"
-    prompt += "- frequencia: 'diario' ou 'semanal' (null se nao recorrente)\n\n"
+    prompt += "- Agora e " + agora_str + "\n"
+    prompt += "- amanha = " + amanha_str + "\n"
+    prompt += "- recorrente: true se disser 'todo dia', 'toda semana'\n"
+    prompt += "- frequencia: 'diario' ou 'semanal'\n\n"
 
     prompt += "=== list_reminders ===\n"
     prompt += "data: {}\n\n"

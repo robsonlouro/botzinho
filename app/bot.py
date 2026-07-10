@@ -30,13 +30,29 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         data = response.get("data", {})
 
         if action == "add_task":
-            add_tarefa(data.get("descricao", user_message), data.get("categoria", "pessoal"))
+            prazo = None
+            if data.get("prazo"):
+                prazo = datetime.strptime(data["prazo"], "%Y-%m-%d %H:%M")
+
+            add_tarefa(data.get("descricao", user_message), data.get("categoria", "pessoal"), prazo)
+
+            if data.get("lembrete_em"):
+                lembrete_em = datetime.strptime(data["lembrete_em"], "%Y-%m-%d %H:%M")
+                descricao_lembrete = f"Prazo se aproximando: {data.get('descricao', user_message)}"
+                lembrete_id = add_lembrete(user_id, descricao_lembrete, lembrete_em)
+                agendar_lembrete(user_id, descricao_lembrete, lembrete_em, lembrete_id)
+                message += f"\n🔔 Lembrete criado para {lembrete_em.strftime('%d/%m às %H:%M')}"
 
         elif action == "list_tasks":
             tarefas = list_tarefas(data.get("categoria"))
             if tarefas:
-                lista = "\n".join([f"{t.id}. [{t.categoria}] {t.descricao}" for t in tarefas])
-                message = f"Suas tarefas:\n{lista}"
+                linhas = []
+                for t in tarefas:
+                    linha = f"{t.id}. [{t.categoria}] {t.descricao}"
+                    if t.prazo:
+                        linha += f" — prazo: {t.prazo.strftime('%d/%m às %H:%M')}"
+                    linhas.append(linha)
+                message = "Suas tarefas:\n" + "\n".join(linhas)
             else:
                 message = "Nenhuma tarefa aberta!"
 
