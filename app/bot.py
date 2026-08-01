@@ -43,7 +43,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         print(f">>> AI JSON: {response_str}", flush=True)
         response = json.loads(response_str)
         action = response.get("action")
-        message = response.get("message", "Nao entendi, pode repetir?")
+        message = response.get("message") or "OK!"
         data = response.get("data", {})
 
         if action == "add_task":
@@ -185,7 +185,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 data_fim = datetime.strptime(data["data_fim"], "%Y-%m-%d").replace(hour=23, minute=59, second=59)
             total, gastos = list_gastos(data_inicio, data_fim)
             if gastos:
-                lista = "\n".join([f"- {g.descricao}: R${g.valor:.2f} ({g.categoria})" for g in gastos])
+                lista = "\n".join([f"- {g.descricao}: R${g.valor:.2f} ({g.categoria}) [{g.criado_em.strftime('%d/%m')}]" for g in gastos])
                 message = f"Gastos:\n{lista}\n\nTotal: R${total:.2f}"
             else:
                 message = "Nenhum gasto encontrado nesse periodo!"

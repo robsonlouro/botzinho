@@ -50,6 +50,29 @@ def list_gastos(data_inicio=None, data_fim=None):
     total = sum(g.valor for g in gastos)
     return total, gastos
 
+def apagar_todos_gastos():
+    db = SessionLocal()
+    db.query(Gasto).delete(synchronize_session=False)
+    db.commit()
+    db.close()
+
+def apagar_gastos_filtrado(data_inicio=None, data_fim=None, categoria=None, descricao=None):
+    db = SessionLocal()
+    query = db.query(Gasto)
+    if data_inicio:
+        query = query.filter(Gasto.criado_em >= data_inicio)
+    if data_fim:
+        query = query.filter(Gasto.criado_em <= data_fim)
+    if categoria:
+        query = query.filter(Gasto.categoria == categoria)
+    if descricao:
+        query = query.filter(Gasto.descricao.ilike(f"%{descricao}%"))
+    total = query.count()
+    query.delete(synchronize_session=False)
+    db.commit()
+    db.close()
+    return total
+
 def add_lembrete(user_id, descricao, data_hora, recorrente=False, frequencia=None):
     db = SessionLocal()
     lembrete = Lembrete(
@@ -90,14 +113,21 @@ def get_lembretes_ativos():
 
 def apagar_todos_lembretes(user_id):
     db = SessionLocal()
-    db.query(Lembrete).filter(Lembrete.user_id == user_id).delete()
+    db.query(Lembrete).filter(Lembrete.user_id == user_id).delete(synchronize_session=False)
     db.commit()
     db.close()
 
-def apagar_todos_gastos():
+def apagar_lembretes_filtrado(user_id, data_inicio=None, data_fim=None, descricao=None):
     db = SessionLocal()
-    db.query(Gasto).delete()
+    query = db.query(Lembrete).filter(Lembrete.user_id == user_id)
+    if data_inicio:
+        query = query.filter(Lembrete.data_hora >= data_inicio)
+    if data_fim:
+        query = query.filter(Lembrete.data_hora <= data_fim)
+    if descricao:
+        query = query.filter(Lembrete.descricao.ilike(f"%{descricao}%"))
+    total = query.count()
+    query.delete(synchronize_session=False)
     db.commit()
     db.close()
-
-    
+    return total
