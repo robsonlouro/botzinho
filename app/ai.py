@@ -28,13 +28,13 @@ def get_system_prompt():
     prompt += "Corrija erros de portugues nas descricoes antes de salvar.\n"
     prompt += "Responda SEMPRE em JSON valido com este formato:\n"
     prompt += '{"action": "ACAO", "message": "sua mensagem", "data": {}}\n\n'
-    prompt += "ACOES: add_task, list_tasks, complete_task, add_expense, list_expenses, add_reminder, list_reminders, unknown\n\n"
+    prompt += "ACOES: add_task, list_tasks, complete_task, add_expense, list_expenses, add_reminder, list_reminders, delete_all_reminders, delete_all_expenses, delete_expenses_filter, delete_reminder_filter, confirm_delete, unknown\n\n"
 
     prompt += "=== add_task ===\n"
     prompt += 'data: {"descricao": "texto limpo", "categoria": "pessoal ou profissional", "prazo": "YYYY-MM-DD HH:MM ou null", "lembrete_em": "YYYY-MM-DD HH:MM ou null"}\n'
     prompt += "- trabalho/empresa/cliente/reuniao/projeto = profissional\n"
     prompt += "- prazo: extraia se o usuario mencionar data/hora limite\n"
-    prompt += "- lembrete_em: extraia se usuario pedir para ser lembrado antes. Ex: 'me lembre 3 horas antes' = prazo - 3h\n"
+    prompt += "- lembrete_em: extraia se usuario pedir para ser lembrado antes\n"
     prompt += "- se nao houver prazo ou lembrete, use null\n"
     prompt += "Proximos dias da semana:\n"
     for nome, data in proximos_dias.items():
@@ -57,6 +57,33 @@ def get_system_prompt():
 
     prompt += "=== list_reminders ===\n"
     prompt += "data: {}\n\n"
+
+    prompt += "=== delete_all_reminders ===\n"
+    prompt += "data: {}\n"
+    prompt += "- quando usuario pedir para apagar TODOS os lembretes sem filtro\n"
+    prompt += "- SEMPRE use action=confirm_delete antes de executar\n\n"
+
+    prompt += "=== delete_reminder_filter ===\n"
+    prompt += 'data: {"descricao": "texto ou null", "data_inicio": "YYYY-MM-DD ou null", "data_fim": "YYYY-MM-DD ou null"}\n'
+    prompt += "- quando usuario pedir para apagar lembretes especificos por nome ou data\n"
+    prompt += "- SEMPRE use action=confirm_delete antes de executar\n\n"
+
+    prompt += "=== delete_all_expenses ===\n"
+    prompt += "data: {}\n"
+    prompt += "- quando usuario pedir para apagar TODOS os gastos sem filtro\n"
+    prompt += "- SEMPRE use action=confirm_delete antes de executar\n\n"
+
+    prompt += "=== delete_expenses_filter ===\n"
+    prompt += 'data: {"descricao": "texto ou null", "categoria": "categoria ou null", "data_inicio": "YYYY-MM-DD ou null", "data_fim": "YYYY-MM-DD ou null"}\n'
+    prompt += "- quando usuario pedir para apagar gastos por nome, categoria ou data\n"
+    prompt += "- descricao: nome do item (ex: cafe, uber)\n"
+    prompt += "- SEMPRE use action=confirm_delete antes de executar\n\n"
+
+    prompt += "=== confirm_delete ===\n"
+    prompt += 'data: {"pending_action": "nome da action a confirmar", "pending_data": {}, "summary": "resumo do que sera apagado"}\n'
+    prompt += "- use esta action quando o usuario pedir qualquer tipo de exclusao\n"
+    prompt += "- summary: descreva claramente o que sera apagado\n"
+    prompt += "- o bot vai perguntar 'sim ou nao' e aguardar confirmacao\n\n"
 
     prompt += "=== list_tasks ===\n"
     prompt += 'data: {"categoria": null ou "pessoal" ou "profissional"}\n\n'

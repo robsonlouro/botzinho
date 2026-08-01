@@ -7,19 +7,36 @@ from telegram.ext import Application, MessageHandler, filters, ContextTypes
 import os
 from dotenv import load_dotenv
 from app.ai import process_message
-from app.database import add_tarefa, list_tarefas, complete_tarefa, add_gasto, list_gastos, add_lembrete, list_lembretes
+from app.database import (add_tarefa, list_tarefas, complete_tarefa,
+                          add_gasto, list_gastos, add_lembrete, list_lembretes,
+                          apagar_todos_lembretes, apagar_todos_gastos,
+                          apagar_gastos_filtrado, apagar_lembretes_filtrado)
 from app.scheduler import init_scheduler, agendar_lembrete
 
 load_dotenv()
 
 logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO)
 
+# Armazena confirmacoes pendentes por usuario
+pending_confirmations = {}
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not update.message.text:
         return
 
     user_id = update.message.from_user.id
-    user_message = update.message.text
+    user_message = update.message.text.strip()
+
+    # Verifica se ha confirmacao pendente
+    if user_id in pending_confirmations:
+        resposta = user_message.lower()
+        if resposta in ["sim", "s", "yes", "confirmar", "confirma"]:
+            pending = pending_confirmations.pop(user_id)
+            await executar_delete(update, user_id, pending["action"], pending["data"])
+        else:
+            pending_confirmations.pop(user_id)
+            await update.message.reply_text("Cancelado. Nenhum dado foi apagado.")
+        return
 
     try:
         response_str = process_message(user_id, user_message)
@@ -33,9 +50,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             prazo = None
             if data.get("prazo"):
                 prazo = datetime.strptime(data["prazo"], "%Y-%m-%d %H:%M")
-
             add_tarefa(data.get("descricao", user_message), data.get("categoria", "pessoal"), prazo)
-
             if data.get("lembrete_em"):
                 lembrete_em = datetime.strptime(data["lembrete_em"], "%Y-%m-%d %H:%M")
                 descricao_lembrete = f"Prazo se aproximando: {data.get('descricao', user_message)}"
@@ -105,7 +120,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             data_hora_str = data.get("data_hora")
             recorrente = data.get("recorrente", False)
             frequencia = data.get("frequencia")
-
             if data_hora_str:
                 data_hora = datetime.strptime(data_hora_str, "%Y-%m-%d %H:%M")
                 lembrete_id = add_lembrete(user_id, descricao, data_hora, recorrente, frequencia)
@@ -120,6 +134,47 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 message = f"🔔 Lembretes:\n{lista}"
             else:
                 message = "Nenhum lembrete ativo!"
+
+        elif action == "confirm_delete":
+            pending_action = data.get("pending_action")
+            pending_data = data.get("pending_data", {})
+            summary = data.get("summary", "esses dados")
+            pending_confirmations[user_id] = {"action": pending_action, "data": pending_data}
+            message = f"⚠️ Tem certeza que deseja apagar {summary}?\nResponda sim ou não."
+
+        elif action == "delete_all_expenses":
+            pending_confirmations[user_id] = {"action": "delete_all_expenses", "data": {}}
+            message = "⚠️ Tem certeza que deseja apagar TODOS os gastos?\nResponda sim ou não."
+
+        elif action == "delete_expenses_filter":
+            pending_confirmations[user_id] = {"action": "delete_expenses_filter", "data": data}
+            parts = []
+            if data.get("descricao"):
+                parts.append(f"nome '{data['descricao']}'")
+            if data.get("categoria"):
+                parts.append(f"categoria '{data['categoria']}'")
+            if data.get("data_inicio"):
+                parts.append(f"a partir de {data['data_inicio']}")
+            if data.get("data_fim"):
+                parts.append(f"até {data['data_fim']}")
+            filtros = ", ".join(parts) if parts else "sem filtro"
+            message = f"⚠️ Tem certeza que deseja apagar gastos com {filtros}?\nResponda sim ou não."
+
+        elif action == "delete_all_reminders":
+            pending_confirmations[user_id] = {"action": "delete_all_reminders", "data": {}}
+            message = "⚠️ Tem certeza que deseja apagar TODOS os lembretes?\nResponda sim ou não."
+
+        elif action == "delete_reminder_filter":
+            pending_confirmations[user_id] = {"action": "delete_reminder_filter", "data": data}
+            parts = []
+            if data.get("descricao"):
+                parts.append(f"nome '{data['descricao']}'")
+            if data.get("data_inicio"):
+                parts.append(f"a partir de {data['data_inicio']}")
+            if data.get("data_fim"):
+                parts.append(f"até {data['data_fim']}")
+            filtros = ", ".join(parts) if parts else "sem filtro"
+            message = f"⚠️ Tem certeza que deseja apagar lembretes com {filtros}?\nResponda sim ou não."
 
         elif action == "list_expenses":
             data_inicio = None
@@ -140,6 +195,32 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         print(f">>> ERRO: {e}", flush=True)
 
     await update.message.reply_text(message)
+
+async def executar_delete(update, user_id, action, data):
+    try:
+        if action == "delete_all_expenses":
+            apagar_todos_gastos()
+            await update.message.reply_text("Todos os gastos foram apagados.")
+
+        elif action == "delete_expenses_filter":
+            data_inicio = datetime.strptime(data["data_inicio"], "%Y-%m-%d") if data.get("data_inicio") else None
+            data_fim = datetime.strptime(data["data_fim"], "%Y-%m-%d").replace(hour=23, minute=59, second=59) if data.get("data_fim") else None
+            total = apagar_gastos_filtrado(data_inicio, data_fim, data.get("categoria"), data.get("descricao"))
+            await update.message.reply_text(f"{total} gasto(s) apagado(s).")
+
+        elif action == "delete_all_reminders":
+            apagar_todos_lembretes(user_id)
+            await update.message.reply_text("Todos os lembretes foram apagados.")
+
+        elif action == "delete_reminder_filter":
+            data_inicio = datetime.strptime(data["data_inicio"], "%Y-%m-%d") if data.get("data_inicio") else None
+            data_fim = datetime.strptime(data["data_fim"], "%Y-%m-%d").replace(hour=23, minute=59, second=59) if data.get("data_fim") else None
+            total = apagar_lembretes_filtrado(user_id, data_inicio, data_fim, data.get("descricao"))
+            await update.message.reply_text(f"{total} lembrete(s) apagado(s).")
+
+    except Exception as e:
+        await update.message.reply_text("Erro ao apagar. Tente novamente.")
+        print(f">>> ERRO delete: {e}", flush=True)
 
 def run_bot():
     token = os.getenv("TELEGRAM_TOKEN")

@@ -87,3 +87,17 @@ def get_lembretes_ativos():
     lembretes = db.query(Lembrete).filter(Lembrete.ativo == True).all()
     db.close()
     return lembretes
+
+def apagar_todos_lembretes(user_id):
+    db = SessionLocal()
+    db.query(Lembrete).filter(Lembrete.user_id == user_id).delete()
+    db.commit()
+    db.close()
+
+def apagar_todos_gastos():
+    db = SessionLocal()
+    db.query(Gasto).delete()
+    db.commit()
+    db.close()
+
+    
