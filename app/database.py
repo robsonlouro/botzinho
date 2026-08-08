@@ -1,4 +1,4 @@
-from app.models import SessionLocal, Tarefa, Gasto, Lembrete, init_db
+from app.models import SessionLocal, Tarefa, Gasto, Lembrete, Nota, Usuario, init_db
 from datetime import datetime, timedelta
 
 init_db()
@@ -131,3 +131,52 @@ def apagar_lembretes_filtrado(user_id, data_inicio=None, data_fim=None, descrica
     db.commit()
     db.close()
     return total
+
+def add_nota(user_id, conteudo, tags=None):
+    db = SessionLocal()
+    nota = Nota(user_id=user_id, conteudo=conteudo, tags=tags)
+    db.add(nota)
+    db.commit()
+    nota_id = nota.id
+    db.close()
+    return nota_id
+
+def list_notas(user_id, tag=None):
+    db = SessionLocal()
+    query = db.query(Nota).filter(Nota.user_id == user_id)
+    if tag:
+        query = query.filter(Nota.tags.ilike(f"%{tag}%"))
+    notas = query.order_by(Nota.criada_em.desc()).all()
+    db.expunge_all()
+    db.close()
+    return notas
+
+def apagar_nota(nota_id, user_id):
+    db = SessionLocal()
+    nota = db.query(Nota).filter(Nota.id == nota_id, Nota.user_id == user_id).first()
+    if nota:
+        db.delete(nota)
+        db.commit()
+    db.close()
+
+def apagar_todas_notas(user_id):
+    db = SessionLocal()
+    db.query(Nota).filter(Nota.user_id == user_id).delete(synchronize_session=False)
+    db.commit()
+    db.close()
+
+def registrar_usuario(user_id, nome=None):
+    db = SessionLocal()
+    usuario = db.query(Usuario).filter(Usuario.user_id == user_id).first()
+    if not usuario:
+        usuario = Usuario(user_id=user_id, nome=nome)
+        db.add(usuario)
+        db.commit()
+    db.close()
+
+def get_todos_usuarios():
+    db = SessionLocal()
+    usuarios = db.query(Usuario).all()
+    db.expunge_all()
+    db.close()
+    return usuarios

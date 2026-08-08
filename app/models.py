@@ -41,5 +41,20 @@ class Lembrete(Base):
     ativo = Column(Boolean, default=True)
     criada_em = Column(DateTime, default=datetime.now)
 
+class Nota(Base):
+    __tablename__ = "notas"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer)
+    conteudo = Column(String)
+    tags = Column(String, nullable=True)
+    criada_em = Column(DateTime, default=datetime.now)
+
+class Usuario(Base):
+    __tablename__ = "usuarios"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, unique=True)
+    nome = Column(String, nullable=True)
+    criado_em = Column(DateTime, default=datetime.now)
+
 def init_db():
     Base.metadata.create_all(engine)

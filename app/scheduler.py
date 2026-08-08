@@ -1,6 +1,6 @@
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from datetime import datetime, timedelta
-from app.database import get_lembretes_ativos, desativar_lembrete, add_lembrete
+from app.database import get_lembretes_ativos, desativar_lembrete, add_lembrete, get_todos_usuarios
 
 scheduler = AsyncIOScheduler()
 bot_app = None
@@ -10,6 +10,7 @@ async def init_scheduler(app):
     bot_app = app
     scheduler.start()
     recarregar_lembretes()
+    agendar_resumo_matinal()
 
 async def disparar_lembrete(user_id, descricao, lembrete_id, recorrente, frequencia, data_hora):
     global bot_app
@@ -31,7 +32,6 @@ async def disparar_lembrete(user_id, descricao, lembrete_id, recorrente, frequen
     desativar_lembrete(lembrete_id)
 
 def agendar_lembrete(user_id, descricao, data_hora, lembrete_id, recorrente=False, frequencia=None):
-    # Se horario ja passou, agenda pro proximo ciclo
     if data_hora <= datetime.now():
         if recorrente and frequencia == "diario":
             data_hora = data_hora + timedelta(days=1)
@@ -54,3 +54,63 @@ def recarregar_lembretes():
     lembretes = get_lembretes_ativos()
     for l in lembretes:
         agendar_lembrete(l.user_id, l.descricao, l.data_hora, l.id, l.recorrente, l.frequencia)
+
+async def enviar_resumo_matinal():
+    global bot_app
+    if not bot_app:
+        return
+
+    from app.database import list_tarefas, list_lembretes, list_gastos
+    usuarios = get_todos_usuarios()
+
+    for usuario in usuarios:
+        user_id = usuario.user_id
+        try:
+            partes = ["🌅 Bom dia! Aqui está seu resumo:\n"]
+
+            tarefas = list_tarefas()
+            if tarefas:
+                partes.append("📋 Tarefas abertas:")
+                for t in tarefas:
+                    linha = f"• {t.descricao} [{t.categoria}]"
+                    if t.prazo:
+                        linha += f" — prazo: {t.prazo.strftime('%d/%m às %H:%M')}"
+                    partes.append(linha)
+            else:
+                partes.append("📋 Nenhuma tarefa aberta.")
+
+            lembretes_hoje = list_lembretes(user_id)
+            hoje = datetime.now().date()
+            lembretes_do_dia = [l for l in lembretes_hoje if l.data_hora.date() == hoje]
+            if lembretes_do_dia:
+                partes.append("\n🔔 Lembretes de hoje:")
+                for l in lembretes_do_dia:
+                    partes.append(f"• {l.descricao} às {l.data_hora.strftime('%H:%M')}")
+            else:
+                partes.append("\n🔔 Nenhum lembrete para hoje.")
+
+            ontem = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=1)
+            hoje_inicio = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+            total, gastos = list_gastos(ontem, hoje_inicio)
+            if gastos:
+                partes.append(f"\n💸 Gastos de ontem: R${total:.2f}")
+                for g in gastos:
+                    partes.append(f"• {g.descricao}: R${g.valor:.2f} ({g.categoria})")
+            else:
+                partes.append("\n💸 Nenhum gasto registrado ontem.")
+
+            mensagem = "\n".join(partes)
+            await bot_app.bot.send_message(chat_id=user_id, text=mensagem)
+
+        except Exception as e:
+            print(f">>> ERRO resumo matinal user {user_id}: {e}", flush=True)
+
+def agendar_resumo_matinal():
+    scheduler.add_job(
+        enviar_resumo_matinal,
+        trigger="cron",
+        hour=8,
+        minute=0,
+        id="resumo_matinal"
+    )
+    print(">>> Resumo matinal agendado para 08:00", flush=True)

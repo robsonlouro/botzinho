@@ -6,18 +6,18 @@ from telegram import Update
 from telegram.ext import Application, MessageHandler, filters, ContextTypes
 import os
 from dotenv import load_dotenv
-from app.ai import process_message
+from app.ai import process_message, client
 from app.database import (add_tarefa, list_tarefas, complete_tarefa,
                           add_gasto, list_gastos, add_lembrete, list_lembretes,
                           apagar_todos_lembretes, apagar_todos_gastos,
-                          apagar_gastos_filtrado, apagar_lembretes_filtrado)
+                          apagar_gastos_filtrado, apagar_lembretes_filtrado,
+                          add_nota, list_notas, apagar_nota, apagar_todas_notas)
 from app.scheduler import init_scheduler, agendar_lembrete
 
 load_dotenv()
 
 logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO)
 
-# Armazena confirmacoes pendentes por usuario
 pending_confirmations = {}
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -26,11 +26,23 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     user_id = update.message.from_user.id
     user_message = update.message.text.strip()
+        
+       # Registra usuario automaticamente
+    from app.database import registrar_usuario
+    registrar_usuario(user_id, update.message.from_user.first_name)
 
-    # Verifica se ha confirmacao pendente
     if user_id in pending_confirmations:
-        resposta = user_message.lower()
-        if resposta in ["sim", "s", "yes", "confirmar", "confirma"]:
+        check = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": "Voce deve identificar se o usuario esta CONFIRMANDO ou CANCELANDO uma acao de exclusao. Palavras como 'sim', 'pode', 'apaga', 'confirmo', 'vai', 'bora', 'ok', 'claro', 'pode apagar', 'vai la', 'faz isso' = confirmou: true. Palavras como 'nao', 'cancela', 'para', 'esquece' = confirmou: false. Responda APENAS com JSON: {\"confirmou\": true} ou {\"confirmou\": false}"},
+                {"role": "user", "content": user_message}
+            ],
+            response_format={"type": "json_object"}
+        )
+        resultado = json.loads(check.choices[0].message.content)
+        print(f">>> CONFIRMACAO: {resultado}", flush=True)
+        if resultado.get("confirmou"):
             pending = pending_confirmations.pop(user_id)
             await executar_delete(update, user_id, pending["action"], pending["data"])
         else:
@@ -43,7 +55,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         print(f">>> AI JSON: {response_str}", flush=True)
         response = json.loads(response_str)
         action = response.get("action")
-        message = response.get("message") or "OK!"
+        message = response.get("message") or "Ok!"
         data = response.get("data", {})
 
         if action == "add_task":
@@ -135,6 +147,45 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             else:
                 message = "Nenhum lembrete ativo!"
 
+        elif action == "resumo_matinal":
+            from app.scheduler import enviar_resumo_matinal
+            await enviar_resumo_matinal()
+            return
+
+        elif action == "add_note":
+            conteudo = data.get("conteudo", user_message)
+            tags = data.get("tags")
+            add_nota(user_id, conteudo, tags)
+            tag_str = f" #{tags.replace(',', ' #')}" if tags else ""
+            message = f"📝 Nota salva!{tag_str}"
+
+        elif action == "list_notes":
+            tag = data.get("tag")
+            notas = list_notas(user_id, tag)
+            if notas:
+                linhas = []
+                for n in notas:
+                    linha = f"{n.id}. {n.conteudo}"
+                    if n.tags:
+                        linha += f" #{n.tags.replace(',', ' #')}"
+                    linha += f" [{n.criada_em.strftime('%d/%m')}]"
+                    linhas.append(linha)
+                message = "📝 Notas:\n" + "\n".join(linhas)
+            else:
+                message = "Nenhuma nota encontrada!"
+
+        elif action == "delete_note":
+            nota_id = data.get("id")
+            if nota_id:
+                pending_confirmations[user_id] = {"action": "delete_note", "data": {"id": nota_id}}
+                message = f"⚠️ Tem certeza que deseja apagar a nota {nota_id}?\nResponda sim ou não."
+            else:
+                notas = list_notas(user_id)
+                if notas:
+                    message = "Qual nota deseja apagar?\n" + "\n".join([f"{n.id}. {n.conteudo[:50]}" for n in notas])
+                else:
+                    message = "Nenhuma nota encontrada."
+
         elif action == "confirm_delete":
             pending_action = data.get("pending_action")
             pending_data = data.get("pending_data", {})
@@ -197,6 +248,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(message)
 
 async def executar_delete(update, user_id, action, data):
+    print(f">>> EXECUTAR_DELETE: action={action} data={data}", flush=True)
     try:
         if action == "delete_all_expenses":
             apagar_todos_gastos()
@@ -217,6 +269,20 @@ async def executar_delete(update, user_id, action, data):
             data_fim = datetime.strptime(data["data_fim"], "%Y-%m-%d").replace(hour=23, minute=59, second=59) if data.get("data_fim") else None
             total = apagar_lembretes_filtrado(user_id, data_inicio, data_fim, data.get("descricao"))
             await update.message.reply_text(f"{total} lembrete(s) apagado(s).")
+
+        elif action == "delete_note":
+            nota_id = data.get("id")
+            print(f">>> APAGANDO NOTA: {nota_id}", flush=True)
+            if not nota_id:
+                notas = list_notas(user_id)
+                if notas:
+                    nota_id = notas[0].id
+            if nota_id:
+                apagar_nota(int(nota_id), user_id)
+                print(f">>> NOTA {nota_id} APAGADA", flush=True)
+                await update.message.reply_text(f"Nota {nota_id} apagada. ✅")
+            else:
+                await update.message.reply_text("Nenhuma nota encontrada para apagar.")
 
     except Exception as e:
         await update.message.reply_text("Erro ao apagar. Tente novamente.")
