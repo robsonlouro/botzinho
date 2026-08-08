@@ -1,3 +1,4 @@
+from app.search import pesquisar_web
 import json
 import logging
 import re
@@ -267,6 +268,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             from app.scheduler import enviar_relatorio_semanal
             await enviar_relatorio_semanal()
             return
+
+        elif action == "web_search":
+            query = data.get("query", user_message)
+            await update.message.reply_text("🔍 Buscando...")
+            resultado = pesquisar_web(query)
+            message = f"🔍 {query}:\n\n{resultado}"
 
         elif action == "confirm_delete":
             pending_action = data.get("pending_action")
