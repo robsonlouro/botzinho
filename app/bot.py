@@ -11,7 +11,10 @@ from app.database import (add_tarefa, list_tarefas, complete_tarefa,
                           add_gasto, list_gastos, add_lembrete, list_lembretes,
                           apagar_todos_lembretes, apagar_todos_gastos,
                           apagar_gastos_filtrado, apagar_lembretes_filtrado,
-                          add_nota, list_notas, apagar_nota, apagar_todas_notas)
+                          add_nota, list_notas, apagar_nota, apagar_todas_notas,
+                          registrar_usuario, criar_habito, list_habitos,
+                          registrar_habito, get_streak, get_registros_semana,
+                          apagar_habito)
 from app.scheduler import init_scheduler, agendar_lembrete
 
 load_dotenv()
@@ -26,9 +29,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     user_id = update.message.from_user.id
     user_message = update.message.text.strip()
-        
-       # Registra usuario automaticamente
-    from app.database import registrar_usuario
+
     registrar_usuario(user_id, update.message.from_user.first_name)
 
     if user_id in pending_confirmations:
@@ -147,16 +148,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             else:
                 message = "Nenhum lembrete ativo!"
 
-        elif action == "resumo_matinal":
-            from app.scheduler import enviar_resumo_matinal
-            await enviar_resumo_matinal()
-            return
-        
-        elif action == "relatorio_semanal":
-            from app.scheduler import enviar_relatorio_semanal
-            await enviar_relatorio_semanal()
-            return
-
         elif action == "add_note":
             conteudo = data.get("conteudo", user_message)
             tags = data.get("tags")
@@ -190,6 +181,92 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     message = "Qual nota deseja apagar?\n" + "\n".join([f"{n.id}. {n.conteudo[:50]}" for n in notas])
                 else:
                     message = "Nenhuma nota encontrada."
+
+        elif action == "create_habit":
+            nome = data.get("nome", user_message)
+            criar_habito(user_id, nome)
+            message = f"✅ Hábito '{nome}' criado!"
+
+        elif action == "list_habits":
+            habitos = list_habitos(user_id)
+            if habitos:
+                linhas = []
+                for h in habitos:
+                    streak = get_streak(user_id, h.id)
+                    semana = get_registros_semana(user_id, h.id)
+                    linhas.append(f"{h.id}. {h.nome} — 🔥 {streak} dias seguidos | {semana}x essa semana")
+                message = "💪 Seus hábitos:\n" + "\n".join(linhas)
+            else:
+                message = "Nenhum hábito cadastrado. Crie um com 'quero acompanhar X'."
+
+        elif action == "log_habit":
+            nome = data.get("nome", "")
+            habitos = list_habitos(user_id)
+            encontrado = None
+            for h in habitos:
+                if nome.lower() in h.nome.lower() or h.nome.lower() in nome.lower():
+                    encontrado = h
+                    break
+            if encontrado:
+                registrar_habito(user_id, encontrado.id)
+                streak = get_streak(user_id, encontrado.id)
+                message = f"✅ '{encontrado.nome}' registrado! 🔥 Streak: {streak} dias"
+            else:
+                if habitos:
+                    lista = "\n".join([f"{h.id}. {h.nome}" for h in habitos])
+                    message = f"Qual hábito você quer registrar?\n{lista}"
+                else:
+                    message = "Nenhum hábito cadastrado ainda."
+
+        elif action == "habit_status":
+            nome = data.get("nome")
+            habitos = list_habitos(user_id)
+            if nome:
+                encontrado = None
+                for h in habitos:
+                    if nome.lower() in h.nome.lower() or h.nome.lower() in nome.lower():
+                        encontrado = h
+                        break
+                if encontrado:
+                    streak = get_streak(user_id, encontrado.id)
+                    semana = get_registros_semana(user_id, encontrado.id)
+                    message = f"💪 {encontrado.nome}\n🔥 Streak: {streak} dias seguidos\n📅 Essa semana: {semana}x"
+                else:
+                    message = "Hábito não encontrado."
+            else:
+                if habitos:
+                    linhas = []
+                    for h in habitos:
+                        streak = get_streak(user_id, h.id)
+                        semana = get_registros_semana(user_id, h.id)
+                        linhas.append(f"• {h.nome}: 🔥 {streak} dias | {semana}x semana")
+                    message = "💪 Status dos seus hábitos:\n" + "\n".join(linhas)
+                else:
+                    message = "Nenhum hábito cadastrado."
+
+        elif action == "delete_habit":
+            nome = data.get("nome", "")
+            habitos = list_habitos(user_id)
+            encontrado = None
+            for h in habitos:
+                if nome.lower() in h.nome.lower() or h.nome.lower() in nome.lower():
+                    encontrado = h
+                    break
+            if encontrado:
+                pending_confirmations[user_id] = {"action": "delete_habit", "data": {"id": encontrado.id, "nome": encontrado.nome}}
+                message = f"⚠️ Tem certeza que deseja apagar o hábito '{encontrado.nome}'?\nResponda sim ou não."
+            else:
+                message = "Hábito não encontrado."
+
+        elif action == "resumo_matinal":
+            from app.scheduler import enviar_resumo_matinal
+            await enviar_resumo_matinal()
+            return
+
+        elif action == "relatorio_semanal":
+            from app.scheduler import enviar_relatorio_semanal
+            await enviar_relatorio_semanal()
+            return
 
         elif action == "confirm_delete":
             pending_action = data.get("pending_action")
@@ -288,6 +365,15 @@ async def executar_delete(update, user_id, action, data):
                 await update.message.reply_text(f"Nota {nota_id} apagada. ✅")
             else:
                 await update.message.reply_text("Nenhuma nota encontrada para apagar.")
+
+        elif action == "delete_habit":
+            habito_id = data.get("id")
+            nome = data.get("nome", "")
+            if habito_id:
+                apagar_habito(user_id, habito_id)
+                await update.message.reply_text(f"Hábito '{nome}' apagado. ✅")
+            else:
+                await update.message.reply_text("Hábito não encontrado.")
 
     except Exception as e:
         await update.message.reply_text("Erro ao apagar. Tente novamente.")

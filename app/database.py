@@ -1,4 +1,4 @@
-from app.models import SessionLocal, Tarefa, Gasto, Lembrete, Nota, Usuario, init_db
+from app.models import SessionLocal, Tarefa, Gasto, Lembrete, Nota, Usuario, Habito, RegistroHabito, init_db
 from datetime import datetime, timedelta
 
 init_db()
@@ -180,3 +180,72 @@ def get_todos_usuarios():
     db.expunge_all()
     db.close()
     return usuarios
+
+def criar_habito(user_id, nome):
+    db = SessionLocal()
+    habito = Habito(user_id=user_id, nome=nome)
+    db.add(habito)
+    db.commit()
+    habito_id = habito.id
+    db.close()
+    return habito_id
+
+def list_habitos(user_id):
+    db = SessionLocal()
+    habitos = db.query(Habito).filter(Habito.user_id == user_id, Habito.ativo == True).all()
+    db.expunge_all()
+    db.close()
+    return habitos
+
+def registrar_habito(user_id, habito_id):
+    db = SessionLocal()
+    registro = RegistroHabito(user_id=user_id, habito_id=habito_id, data=datetime.now())
+    db.add(registro)
+    db.commit()
+    db.close()
+
+def get_streak(user_id, habito_id):
+    db = SessionLocal()
+    registros = db.query(RegistroHabito).filter(
+        RegistroHabito.user_id == user_id,
+        RegistroHabito.habito_id == habito_id
+    ).order_by(RegistroHabito.data.desc()).all()
+    db.close()
+
+    if not registros:
+        return 0
+
+    streak = 0
+    hoje = datetime.now().date()
+    data_check = hoje
+
+    datas = list(set([r.data.date() for r in registros]))
+    datas.sort(reverse=True)
+
+    for data in datas:
+        if data == data_check or data == data_check - timedelta(days=1):
+            streak += 1
+            data_check = data
+        else:
+            break
+
+    return streak
+
+def get_registros_semana(user_id, habito_id):
+    db = SessionLocal()
+    inicio = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=7)
+    registros = db.query(RegistroHabito).filter(
+        RegistroHabito.user_id == user_id,
+        RegistroHabito.habito_id == habito_id,
+        RegistroHabito.data >= inicio
+    ).all()
+    db.close()
+    return len(registros)
+
+def apagar_habito(user_id, habito_id):
+    db = SessionLocal()
+    habito = db.query(Habito).filter(Habito.id == habito_id, Habito.user_id == user_id).first()
+    if habito:
+        habito.ativo = False
+        db.commit()
+    db.close()

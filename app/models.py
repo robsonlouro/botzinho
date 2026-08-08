@@ -56,5 +56,20 @@ class Usuario(Base):
     nome = Column(String, nullable=True)
     criado_em = Column(DateTime, default=datetime.now)
 
+class Habito(Base):
+    __tablename__ = "habitos"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer)
+    nome = Column(String)
+    ativo = Column(Boolean, default=True)
+    criado_em = Column(DateTime, default=datetime.now)
+
+class RegistroHabito(Base):
+    __tablename__ = "registros_habitos"
+    id = Column(Integer, primary_key=True)
+    habito_id = Column(Integer)
+    user_id = Column(Integer)
+    data = Column(DateTime, default=datetime.now)
+
 def init_db():
     Base.metadata.create_all(engine)

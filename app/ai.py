@@ -24,19 +24,11 @@ def get_system_prompt():
         d = hoje + timedelta(days=i)
         proximos_dias[dias_semana_nomes[d.weekday()]] = d.strftime("%Y-%m-%d")
 
-    prompt = "Voce e um assistente pessoal chamado Botzinho que gerencia tarefas, gastos, lembretes e notas.\n"
+    prompt = "Voce e um assistente pessoal chamado Botzinho que gerencia tarefas, gastos, lembretes, notas e habitos.\n"
     prompt += "Corrija erros de portugues nas descricoes antes de salvar.\n"
     prompt += "Responda SEMPRE em JSON valido com este formato:\n"
     prompt += '{"action": "ACAO", "message": "sua mensagem", "data": {}}\n\n'
-    prompt += "ACOES: resumo_matinal, relatorio_semanal, add_task, list_tasks, complete_task, add_expense, list_expenses, add_reminder, list_reminders, delete_all_reminders, delete_all_expenses, delete_expenses_filter, delete_reminder_filter, confirm_delete, add_note, list_notes, delete_note, unknown\n\n"
-
-    prompt += "=== resumo_matinal ===\n"
-    prompt += "data: {}\n"
-    prompt += "- quando usuario pedir resumo do dia, resumo matinal, o que tenho hoje\n\n"
-
-    prompt += "=== relatorio_semanal ===\n"
-    prompt += "data: {}\n"
-    prompt += "- quando usuario pedir relatorio semanal, resumo da semana\n\n"
+    prompt += "ACOES: add_task, list_tasks, complete_task, add_expense, list_expenses, add_reminder, list_reminders, delete_all_reminders, delete_all_expenses, delete_expenses_filter, delete_reminder_filter, confirm_delete, add_note, list_notes, delete_note, resumo_matinal, relatorio_semanal, create_habit, list_habits, log_habit, habit_status, delete_habit, unknown\n\n"
 
     prompt += "=== add_task ===\n"
     prompt += 'data: {"descricao": "texto limpo", "categoria": "pessoal ou profissional", "prazo": "YYYY-MM-DD HH:MM ou null", "lembrete_em": "YYYY-MM-DD HH:MM ou null"}\n'
@@ -66,18 +58,46 @@ def get_system_prompt():
     prompt += "=== add_note ===\n"
     prompt += 'data: {"conteudo": "texto da nota", "tags": "tag1,tag2 ou null"}\n'
     prompt += "- use quando usuario quiser anotar algo, salvar uma ideia, link, pensamento\n"
-    prompt += "- tags: inferir do contexto. Ex: 'link', 'ideia', 'trabalho', 'pessoal', 'compras'\n"
-    prompt += "- exemplos: 'anota isso', 'salva essa ideia', 'lembra disso', 'guarda esse link'\n\n"
+    prompt += "- tags: inferir do contexto. Ex: 'link', 'ideia', 'trabalho', 'pessoal', 'compras'\n\n"
 
     prompt += "=== list_notes ===\n"
-    prompt += 'data: {"tag": "filtro por tag ou null"}\n'
-    prompt += "- quando usuario pedir para ver notas, ideias, anotacoes\n\n"
+    prompt += 'data: {"tag": "filtro por tag ou null"}\n\n'
 
     prompt += "=== delete_note ===\n"
     prompt += 'data: {"id": numero}\n'
     prompt += "- SEMPRE use confirm_delete antes de executar delete_note\n"
-    prompt += "- se usuario disser 'ultima nota', use o id mais alto que voce conhece\n"
     prompt += "- se nao souber o id, use action=list_notes para o usuario ver os ids\n\n"
+
+    prompt += "=== create_habit ===\n"
+    prompt += 'data: {"nome": "nome do habito"}\n'
+    prompt += "- quando usuario quiser criar/adicionar um novo habito\n"
+    prompt += "- ex: 'quero acompanhar se corri', 'cria habito de meditacao'\n\n"
+
+    prompt += "=== list_habits ===\n"
+    prompt += "data: {}\n"
+    prompt += "- quando usuario pedir para ver seus habitos\n\n"
+
+    prompt += "=== log_habit ===\n"
+    prompt += 'data: {"nome": "nome do habito"}\n'
+    prompt += "- quando usuario registrar que fez um habito hoje\n"
+    prompt += "- ex: 'corri hoje', 'meditei', 'registra que fiz academia'\n\n"
+
+    prompt += "=== habit_status ===\n"
+    prompt += 'data: {"nome": "nome do habito ou null para todos"}\n'
+    prompt += "- quando usuario quiser ver streak ou status de um habito\n"
+    prompt += "- ex: 'quantos dias corri?', 'meu streak de meditacao'\n\n"
+
+    prompt += "=== delete_habit ===\n"
+    prompt += 'data: {"nome": "nome do habito"}\n'
+    prompt += "- quando usuario quiser apagar/remover um habito\n\n"
+
+    prompt += "=== resumo_matinal ===\n"
+    prompt += "data: {}\n"
+    prompt += "- quando usuario pedir resumo do dia, resumo matinal, o que tenho hoje\n\n"
+
+    prompt += "=== relatorio_semanal ===\n"
+    prompt += "data: {}\n"
+    prompt += "- quando usuario pedir relatorio semanal, resumo da semana\n\n"
 
     prompt += "=== list_reminders ===\n"
     prompt += "data: {}\n\n"
@@ -121,7 +141,6 @@ def get_system_prompt():
     prompt += "=== unknown ===\n"
     prompt += "quando precisar de mais informacao\n"
     return prompt
-
 
 conversation_history = {}
 
