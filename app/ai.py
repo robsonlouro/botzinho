@@ -28,11 +28,15 @@ def get_system_prompt():
     prompt += "Corrija erros de portugues nas descricoes antes de salvar.\n"
     prompt += "Responda SEMPRE em JSON valido com este formato:\n"
     prompt += '{"action": "ACAO", "message": "sua mensagem", "data": {}}\n\n'
-    prompt += "ACOES: resumo_matinal, add_task, list_tasks, complete_task, add_expense, list_expenses, add_reminder, list_reminders, delete_all_reminders, delete_all_expenses, delete_expenses_filter, delete_reminder_filter, confirm_delete, add_note, list_notes, delete_note, unknown\n\n"
+    prompt += "ACOES: resumo_matinal, relatorio_semanal, add_task, list_tasks, complete_task, add_expense, list_expenses, add_reminder, list_reminders, delete_all_reminders, delete_all_expenses, delete_expenses_filter, delete_reminder_filter, confirm_delete, add_note, list_notes, delete_note, unknown\n\n"
 
     prompt += "=== resumo_matinal ===\n"
     prompt += "data: {}\n"
     prompt += "- quando usuario pedir resumo do dia, resumo matinal, o que tenho hoje\n\n"
+
+    prompt += "=== relatorio_semanal ===\n"
+    prompt += "data: {}\n"
+    prompt += "- quando usuario pedir relatorio semanal, resumo da semana\n\n"
 
     prompt += "=== add_task ===\n"
     prompt += 'data: {"descricao": "texto limpo", "categoria": "pessoal ou profissional", "prazo": "YYYY-MM-DD HH:MM ou null", "lembrete_em": "YYYY-MM-DD HH:MM ou null"}\n'

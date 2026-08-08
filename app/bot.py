@@ -151,6 +151,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             from app.scheduler import enviar_resumo_matinal
             await enviar_resumo_matinal()
             return
+        
+        elif action == "relatorio_semanal":
+            from app.scheduler import enviar_relatorio_semanal
+            await enviar_relatorio_semanal()
+            return
 
         elif action == "add_note":
             conteudo = data.get("conteudo", user_message)

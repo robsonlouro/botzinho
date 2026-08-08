@@ -11,6 +11,7 @@ async def init_scheduler(app):
     scheduler.start()
     recarregar_lembretes()
     agendar_resumo_matinal()
+    agendar_relatorio_semanal()
 
 async def disparar_lembrete(user_id, descricao, lembrete_id, recorrente, frequencia, data_hora):
     global bot_app
@@ -105,6 +106,47 @@ async def enviar_resumo_matinal():
         except Exception as e:
             print(f">>> ERRO resumo matinal user {user_id}: {e}", flush=True)
 
+async def enviar_relatorio_semanal():
+    global bot_app
+    if not bot_app:
+        return
+
+    from app.database import list_tarefas, list_gastos
+    usuarios = get_todos_usuarios()
+
+    for usuario in usuarios:
+        user_id = usuario.user_id
+        try:
+            hoje = datetime.now()
+            inicio_semana = (hoje - timedelta(days=hoje.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+            fim_semana = hoje.replace(hour=23, minute=59, second=59)
+
+            partes = ["📊 Relatório semanal:\n"]
+
+            total, gastos = list_gastos(inicio_semana, fim_semana)
+            if gastos:
+                por_categoria = {}
+                for g in gastos:
+                    por_categoria[g.categoria] = por_categoria.get(g.categoria, 0) + g.valor
+                partes.append("💸 Gastos da semana por categoria:")
+                for cat, val in sorted(por_categoria.items(), key=lambda x: x[1], reverse=True):
+                    partes.append(f"• {cat}: R${val:.2f}")
+                partes.append(f"\nTotal: R${total:.2f}")
+            else:
+                partes.append("💸 Nenhum gasto registrado essa semana.")
+
+            tarefas_abertas = list_tarefas()
+            partes.append(f"\n📋 Tarefas abertas: {len(tarefas_abertas)}")
+            if tarefas_abertas:
+                for t in tarefas_abertas:
+                    partes.append(f"• {t.descricao} [{t.categoria}]")
+
+            mensagem = "\n".join(partes)
+            await bot_app.bot.send_message(chat_id=user_id, text=mensagem)
+
+        except Exception as e:
+            print(f">>> ERRO relatorio semanal user {user_id}: {e}", flush=True)
+
 def agendar_resumo_matinal():
     scheduler.add_job(
         enviar_resumo_matinal,
@@ -114,3 +156,14 @@ def agendar_resumo_matinal():
         id="resumo_matinal"
     )
     print(">>> Resumo matinal agendado para 08:00", flush=True)
+
+def agendar_relatorio_semanal():
+    scheduler.add_job(
+        enviar_relatorio_semanal,
+        trigger="cron",
+        day_of_week="sun",
+        hour=11,
+        minute=0,
+        id="relatorio_semanal"
+    )
+    print(">>> Relatório semanal agendado para domingo 11:00", flush=True)
