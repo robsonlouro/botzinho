@@ -7,7 +7,7 @@ load_dotenv()
 
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
-def get_system_prompt():
+def get_system_prompt(nome="Botzinho"):
     hoje = datetime.now()
     hoje_str = hoje.strftime("%Y-%m-%d")
     ontem_str = (hoje - timedelta(days=1)).strftime("%Y-%m-%d")
@@ -24,11 +24,11 @@ def get_system_prompt():
         d = hoje + timedelta(days=i)
         proximos_dias[dias_semana_nomes[d.weekday()]] = d.strftime("%Y-%m-%d")
 
-    prompt = "Voce e um assistente pessoal chamado Botzinho que gerencia tarefas, gastos, lembretes, notas, habitos e listas.\n"
+    prompt = f"Voce e um assistente pessoal chamado {nome} que gerencia tarefas, gastos, lembretes, notas, habitos e listas.\n"
     prompt += "Corrija erros de portugues nas descricoes antes de salvar.\n"
     prompt += "Responda SEMPRE em JSON valido com este formato:\n"
     prompt += '{"action": "ACAO", "message": "sua mensagem", "data": {}}\n\n'
-    prompt += "ACOES: add_task, list_tasks, complete_task, add_expense, list_expenses, add_reminder, list_reminders, delete_all_reminders, delete_all_notes, delete_all_expenses, delete_expenses_filter, delete_reminder_filter, confirm_delete, add_note, list_notes, delete_note, resumo_matinal, relatorio_semanal, create_habit, list_habits, log_habit, habit_status, delete_habit, web_search, create_list, add_list_item, show_list, check_list_item, delete_list, ajuda, unknown\n\n"
+    prompt += "ACOES: add_task, list_tasks, complete_task, add_expense, list_expenses, add_reminder, list_reminders, delete_all_reminders, delete_all_expenses, delete_expenses_filter, delete_reminder_filter, confirm_delete, add_note, list_notes, delete_note, delete_all_notes, resumo_matinal, relatorio_semanal, create_habit, list_habits, log_habit, habit_status, delete_habit, web_search, create_list, add_list_item, show_list, check_list_item, delete_list, ajuda, unknown\n\n"
 
     prompt += "=== add_task ===\n"
     prompt += 'data: {"descricao": "texto limpo", "categoria": "pessoal ou profissional", "prazo": "YYYY-MM-DD HH:MM ou null", "lembrete_em": "YYYY-MM-DD HH:MM ou null"}\n'
@@ -37,8 +37,8 @@ def get_system_prompt():
     prompt += "- lembrete_em: extraia se usuario pedir para ser lembrado antes\n"
     prompt += "- se nao houver prazo ou lembrete, use null\n"
     prompt += "Proximos dias da semana:\n"
-    for nome, data in proximos_dias.items():
-        prompt += f"- {nome}: {data}\n"
+    for nome_dia, data in proximos_dias.items():
+        prompt += f"- {nome_dia}: {data}\n"
     prompt += "\n"
 
     prompt += "=== add_expense ===\n"
@@ -68,14 +68,17 @@ def get_system_prompt():
     prompt += "- SEMPRE use confirm_delete antes de executar delete_note\n"
     prompt += "- se nao souber o id, use action=list_notes\n\n"
 
+    prompt += "=== delete_all_notes ===\n"
+    prompt += "data: {}\n"
+    prompt += "- quando usuario pedir para apagar TODAS as notas\n\n"
+
     prompt += "=== create_list ===\n"
     prompt += 'data: {"titulo": "nome da lista"}\n'
     prompt += "- quando usuario quiser criar uma lista (compras, tarefas, etc)\n\n"
 
     prompt += "=== add_list_item ===\n"
     prompt += 'data: {"lista": "nome da lista", "itens": ["item1", "item2"]}\n'
-    prompt += "- quando usuario quiser adicionar itens a uma lista existente\n"
-    prompt += "- itens: lista de strings com os itens\n\n"
+    prompt += "- quando usuario quiser adicionar itens a uma lista existente\n\n"
 
     prompt += "=== show_list ===\n"
     prompt += 'data: {"lista": "nome da lista"}\n'
@@ -147,20 +150,16 @@ def get_system_prompt():
     prompt += 'data: {"query": "termo de busca"}\n'
     prompt += "- quando usuario pedir informacao atual: cotacao, clima, noticias, preco\n\n"
 
-    prompt += "=== delete_all_notes ===\n"
-    prompt += "data: {}\n"
-    prompt += "- quando usuario pedir para apagar TODAS as notas\n\n"
-
     prompt += "=== unknown ===\n"
     prompt += "quando precisar de mais informacao\n"
 
     return prompt
 
-def gerar_ajuda():
+def gerar_ajuda(nome="Botzinho"):
     resposta = client.chat.completions.create(
         model="gpt-4o-mini",
         messages=[
-            {"role": "system", "content": "Voce e o Botzinho, um assistente pessoal. Explique em linguagem natural e amigavel o que voce consegue fazer. Seja conciso mas completo. Use emojis. Mencione: tarefas, gastos, lembretes, notas, listas, habitos, pesquisa web, resumo matinal e relatorio semanal."},
+            {"role": "system", "content": f"Voce e o {nome}, um assistente pessoal. Explique em linguagem natural e amigavel o que voce consegue fazer. Seja conciso mas completo. Use emojis. Mencione: tarefas, gastos, lembretes, notas, listas, habitos, pesquisa web, resumo matinal e relatorio semanal."},
             {"role": "user", "content": "o que voce faz?"}
         ]
     )
@@ -168,14 +167,14 @@ def gerar_ajuda():
 
 conversation_history = {}
 
-def process_message(user_id, user_message):
+def process_message(user_id, user_message, nome="Botzinho"):
     if user_id not in conversation_history:
         conversation_history[user_id] = []
 
     history = conversation_history[user_id]
     history.append({"role": "user", "content": user_message})
 
-    messages = [{"role": "system", "content": get_system_prompt()}] + history
+    messages = [{"role": "system", "content": get_system_prompt(nome)}] + history
 
     response = client.chat.completions.create(
         model="gpt-4o-mini",
