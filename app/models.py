@@ -76,5 +76,21 @@ class RegistroHabito(Base):
     user_id = Column(Integer)
     data = Column(DateTime, default=datetime.now)
 
+class Lista(Base):
+    __tablename__ = "listas"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer)
+    titulo = Column(String)
+    criada_em = Column(DateTime, default=datetime.now)
+
+class ItemLista(Base):
+    __tablename__ = "itens_lista"
+    id = Column(Integer, primary_key=True)
+    lista_id = Column(Integer)
+    user_id = Column(Integer)
+    conteudo = Column(String)
+    status = Column(String, default="pendente")  # pendente ou feito
+    criado_em = Column(DateTime, default=datetime.now)
+
 def init_db():
     Base.metadata.create_all(engine)

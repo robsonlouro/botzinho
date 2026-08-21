@@ -1,4 +1,4 @@
-from app.models import SessionLocal, Tarefa, Gasto, Lembrete, Nota, Usuario, Habito, RegistroHabito, init_db
+from app.models import SessionLocal, Tarefa, Gasto, Lembrete, Nota, Usuario, Habito, RegistroHabito, Lista, ItemLista, init_db
 from datetime import datetime, timedelta
 
 init_db()
@@ -248,4 +248,59 @@ def apagar_habito(user_id, habito_id):
     if habito:
         habito.ativo = False
         db.commit()
+    db.close()
+
+def criar_lista(user_id, titulo):
+    db = SessionLocal()
+    lista = Lista(user_id=user_id, titulo=titulo)
+    db.add(lista)
+    db.commit()
+    lista_id = lista.id
+    db.close()
+    return lista_id
+
+def get_lista(user_id, titulo):
+    db = SessionLocal()
+    lista = db.query(Lista).filter(
+        Lista.user_id == user_id,
+        Lista.titulo.ilike(f"%{titulo}%")
+    ).first()
+    db.expunge_all() if lista else None
+    db.close()
+    return lista
+
+def list_listas(user_id):
+    db = SessionLocal()
+    listas = db.query(Lista).filter(Lista.user_id == user_id).all()
+    db.expunge_all()
+    db.close()
+    return listas
+
+def add_item_lista(user_id, lista_id, conteudo):
+    db = SessionLocal()
+    item = ItemLista(user_id=user_id, lista_id=lista_id, conteudo=conteudo)
+    db.add(item)
+    db.commit()
+    db.close()
+
+def get_itens_lista(lista_id):
+    db = SessionLocal()
+    itens = db.query(ItemLista).filter(ItemLista.lista_id == lista_id).order_by(ItemLista.id).all()
+    db.expunge_all()
+    db.close()
+    return itens
+
+def marcar_item(item_id, status="feito"):
+    db = SessionLocal()
+    item = db.query(ItemLista).filter(ItemLista.id == item_id).first()
+    if item:
+        item.status = status
+        db.commit()
+    db.close()
+
+def apagar_lista(user_id, lista_id):
+    db = SessionLocal()
+    db.query(ItemLista).filter(ItemLista.lista_id == lista_id).delete(synchronize_session=False)
+    db.query(Lista).filter(Lista.id == lista_id, Lista.user_id == user_id).delete(synchronize_session=False)
+    db.commit()
     db.close()
