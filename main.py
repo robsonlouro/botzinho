@@ -1,10 +1,17 @@
 import threading
 import uvicorn
 import httpx
+import json
+import re
+from datetime import datetime, timedelta
 from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse, JSONResponse
 import os
-from app.bot import run_bot
+from app.bot import run_bot, processar_action
+from app.ai import process_message, gerar_ajuda
+from dotenv import load_dotenv
+
+load_dotenv()
 
 app = FastAPI()
 
@@ -12,12 +19,13 @@ VERIFY_TOKEN = "botzinho2026"
 WHATSAPP_TOKEN = os.getenv("WHATSAPP_TOKEN")
 WHATSAPP_PHONE_ID = os.getenv("WHATSAPP_PHONE_ID")
 
+pending_wa = {}
+
 @app.get("/webhook/whatsapp")
 async def verificar_webhook(request: Request):
     mode = request.query_params.get("hub.mode")
     token = request.query_params.get("hub.verify_token")
     challenge = request.query_params.get("hub.challenge")
-
     if mode == "subscribe" and token == VERIFY_TOKEN:
         return PlainTextResponse(content=challenge)
     return PlainTextResponse(content="Token inválido", status_code=403)
@@ -44,101 +52,37 @@ async def receber_mensagem(request: Request):
 
         print(f">>> WhatsApp de {from_number}: {msg_text}", flush=True)
 
-        from app.ai import process_message
-        import json
-        from app.database import (add_tarefa, list_tarefas, complete_tarefa,
-                                  add_gasto, list_gastos, add_lembrete, list_lembretes,
-                                  add_nota, list_notas, apagar_nota,
-                                  criar_habito, list_habitos, registrar_habito,
-                                  get_streak, get_registros_semana, apagar_habito)
-
         user_id = int(from_number)
-        response_str = process_message(user_id, msg_text)
-        response = json.loads(response_str)
-        action = response.get("action")
-        reply = response.get("message") or "Ok!"
-        data_resp = response.get("data", {})
 
-        if action == "add_task":
-            from datetime import datetime
-            prazo = None
-            if data_resp.get("prazo"):
-                prazo = datetime.strptime(data_resp["prazo"], "%Y-%m-%d %H:%M")
-            add_tarefa(data_resp.get("descricao", msg_text), data_resp.get("categoria", "pessoal"), prazo)
+        from app.ai import client as ai_client
+        from app.database import registrar_usuario
+        registrar_usuario(user_id, from_number)
 
-        elif action == "list_tasks":
-            tarefas = list_tarefas(data_resp.get("categoria"))
-            if tarefas:
-                linhas = [f"{t.id}. [{t.categoria}] {t.descricao}" for t in tarefas]
-                reply = "Suas tarefas:\n" + "\n".join(linhas)
+        # Confirmacao pendente
+        if user_id in pending_wa:
+            check = ai_client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": "Voce deve identificar se o usuario esta CONFIRMANDO ou CANCELANDO uma acao. Palavras como sim, pode, apaga, confirmo, vai, bora, ok, claro = confirmou: true. Palavras como nao, cancela, para, esquece = confirmou: false. Responda APENAS com JSON: {\"confirmou\": true} ou {\"confirmou\": false}"},
+                    {"role": "user", "content": msg_text}
+                ],
+                response_format={"type": "json_object"}
+            )
+            resultado = json.loads(check.choices[0].message.content)
+            if resultado.get("confirmou"):
+                pending = pending_wa.pop(user_id)
+                reply = await processar_delete_wa(user_id, pending["action"], pending["data"])
             else:
-                reply = "Nenhuma tarefa aberta!"
+                pending_wa.pop(user_id)
+                reply = "Cancelado. Nenhum dado foi apagado."
+            await enviar_whatsapp(from_number, reply)
+            return JSONResponse({"status": "ok"})
 
-        elif action == "add_expense":
-            from datetime import datetime
-            valor = float(data_resp.get("valor", 0))
-            if valor > 0:
-                data_gasto = None
-                if data_resp.get("data_gasto"):
-                    data_gasto = datetime.strptime(data_resp["data_gasto"], "%Y-%m-%d")
-                add_gasto(data_resp.get("descricao", msg_text), valor, data_resp.get("categoria", "outros"), data_gasto)
+        response_str = process_message(user_id, msg_text, nome="CecilIA")
+        reply, pending = await processar_action(user_id, msg_text, response_str, canal="whatsapp")
 
-        elif action == "list_expenses":
-            from datetime import datetime
-            data_inicio = None
-            data_fim = None
-            if data_resp.get("data_inicio"):
-                data_inicio = datetime.strptime(data_resp["data_inicio"], "%Y-%m-%d")
-            if data_resp.get("data_fim"):
-                data_fim = datetime.strptime(data_resp["data_fim"], "%Y-%m-%d")
-            total, gastos = list_gastos(data_inicio, data_fim)
-            if gastos:
-                lista = "\n".join([f"- {g.descricao}: R${g.valor:.2f} ({g.categoria})" for g in gastos])
-                reply = f"Gastos:\n{lista}\n\nTotal: R${total:.2f}"
-            else:
-                reply = "Nenhum gasto encontrado!"
-
-        elif action == "add_note":
-            add_nota(user_id, data_resp.get("conteudo", msg_text), data_resp.get("tags"))
-            reply = "📝 Nota salva!"
-
-        elif action == "list_notes":
-            notas = list_notas(user_id, data_resp.get("tag"))
-            if notas:
-                lista = "\n".join([f"{n.id}. {n.conteudo[:50]}" for n in notas])
-                reply = f"📝 Notas:\n{lista}"
-            else:
-                reply = "Nenhuma nota encontrada!"
-
-        elif action == "create_habit":
-            criar_habito(user_id, data_resp.get("nome", msg_text))
-            reply = f"✅ Hábito '{data_resp.get('nome')}' criado!"
-
-        elif action == "log_habit":
-            nome = data_resp.get("nome", "")
-            habitos = list_habitos(user_id)
-            for h in habitos:
-                if nome.lower() in h.nome.lower():
-                    registrar_habito(user_id, h.id)
-                    streak = get_streak(user_id, h.id)
-                    reply = f"✅ '{h.nome}' registrado! 🔥 Streak: {streak} dias"
-                    break
-
-        elif action == "list_habits":
-            habitos = list_habitos(user_id)
-            if habitos:
-                linhas = []
-                for h in habitos:
-                    streak = get_streak(user_id, h.id)
-                    linhas.append(f"• {h.nome}: 🔥 {streak} dias")
-                reply = "💪 Hábitos:\n" + "\n".join(linhas)
-            else:
-                reply = "Nenhum hábito cadastrado."
-
-        elif action == "resumo_matinal":
-            from app.scheduler import enviar_resumo_matinal
-            await enviar_resumo_matinal()
-            reply = "Resumo enviado!"
+        if pending:
+            pending_wa[user_id] = pending
 
         await enviar_whatsapp(from_number, reply)
 
@@ -146,6 +90,40 @@ async def receber_mensagem(request: Request):
         print(f">>> ERRO WhatsApp: {e}", flush=True)
 
     return JSONResponse({"status": "ok"})
+
+async def processar_delete_wa(user_id, action, data):
+    from app.database import (apagar_todos_gastos, apagar_gastos_filtrado,
+                               apagar_todos_lembretes, apagar_lembretes_filtrado,
+                               apagar_nota, list_notas, apagar_todas_notas,
+                               apagar_habito, apagar_lista)
+    try:
+        if action == "delete_all_expenses":
+            apagar_todos_gastos()
+            return "Todos os gastos foram apagados."
+        elif action == "delete_all_reminders":
+            apagar_todos_lembretes(user_id)
+            return "Todos os lembretes foram apagados."
+        elif action == "delete_all_notes":
+            apagar_todas_notas(user_id)
+            return "Todas as notas foram apagadas. ✅"
+        elif action == "delete_note":
+            nota_id = data.get("id")
+            if not nota_id:
+                notas = list_notas(user_id)
+                if notas:
+                    nota_id = notas[0].id
+            if nota_id:
+                apagar_nota(int(nota_id), user_id)
+                return f"Nota {nota_id} apagada. ✅"
+        elif action == "delete_habit":
+            apagar_habito(user_id, data.get("id"))
+            return f"Hábito apagado. ✅"
+        elif action == "delete_list":
+            apagar_lista(user_id, data.get("lista_id"))
+            return f"Lista apagada. ✅"
+    except Exception as e:
+        print(f">>> ERRO delete WA: {e}", flush=True)
+        return "Erro ao apagar."
 
 async def enviar_whatsapp(to: str, message: str):
     url = f"https://graph.facebook.com/v18.0/{WHATSAPP_PHONE_ID}/messages"
@@ -171,5 +149,4 @@ if __name__ == "__main__":
     thread = threading.Thread(target=rodar_fastapi, daemon=True)
     thread.start()
     run_bot()
-
-    from app.models import Base, engine
+    
