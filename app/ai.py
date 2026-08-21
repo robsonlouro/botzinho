@@ -28,7 +28,7 @@ def get_system_prompt():
     prompt += "Corrija erros de portugues nas descricoes antes de salvar.\n"
     prompt += "Responda SEMPRE em JSON valido com este formato:\n"
     prompt += '{"action": "ACAO", "message": "sua mensagem", "data": {}}\n\n'
-    prompt += "ACOES: add_task, list_tasks, complete_task, add_expense, list_expenses, add_reminder, list_reminders, delete_all_reminders, delete_all_expenses, delete_expenses_filter, delete_reminder_filter, confirm_delete, add_note, list_notes, delete_note, resumo_matinal, relatorio_semanal, create_habit, list_habits, log_habit, habit_status, delete_habit, web_search, create_list, add_list_item, show_list, check_list_item, delete_list, ajuda, unknown\n\n"
+    prompt += "ACOES: add_task, list_tasks, complete_task, add_expense, list_expenses, add_reminder, list_reminders, delete_all_reminders, delete_all_notes, delete_all_expenses, delete_expenses_filter, delete_reminder_filter, confirm_delete, add_note, list_notes, delete_note, resumo_matinal, relatorio_semanal, create_habit, list_habits, log_habit, habit_status, delete_habit, web_search, create_list, add_list_item, show_list, check_list_item, delete_list, ajuda, unknown\n\n"
 
     prompt += "=== add_task ===\n"
     prompt += 'data: {"descricao": "texto limpo", "categoria": "pessoal ou profissional", "prazo": "YYYY-MM-DD HH:MM ou null", "lembrete_em": "YYYY-MM-DD HH:MM ou null"}\n'
@@ -91,7 +91,8 @@ def get_system_prompt():
 
     prompt += "=== ajuda ===\n"
     prompt += "data: {}\n"
-    prompt += "- quando usuario pedir ajuda, o que voce faz, como funciona, etc\n\n"
+    prompt += "- quando usuario pedir ajuda, o que voce faz, como funciona, seus recursos, capacidades\n"
+    prompt += "- exemplos: 'ajuda', 'o que voce faz', 'o que voce pode fazer', 'como funciona', 'quais sao suas funcoes', 'me ajuda'\n\n"
 
     prompt += "=== create_habit ===\n"
     prompt += 'data: {"nome": "nome do habito"}\n\n'
@@ -145,6 +146,10 @@ def get_system_prompt():
     prompt += "=== web_search ===\n"
     prompt += 'data: {"query": "termo de busca"}\n'
     prompt += "- quando usuario pedir informacao atual: cotacao, clima, noticias, preco\n\n"
+
+    prompt += "=== delete_all_notes ===\n"
+    prompt += "data: {}\n"
+    prompt += "- quando usuario pedir para apagar TODAS as notas\n\n"
 
     prompt += "=== unknown ===\n"
     prompt += "quando precisar de mais informacao\n"

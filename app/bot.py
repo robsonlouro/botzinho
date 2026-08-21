@@ -182,10 +182,14 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 else:
                     message = "Nenhuma nota encontrada."
 
+        elif action == "delete_all_notes":
+            pending_confirmations[user_id] = {"action": "delete_all_notes", "data": {}}
+            message = "⚠️ Tem certeza que deseja apagar TODAS as notas?\nResponda sim ou não."
+
         elif action == "create_list":
             titulo = data.get("titulo", user_message)
-            lista_id = criar_lista(user_id, titulo)
-            message = f"📋 Lista '{titulo}' criada! Adicione itens com 'adiciona à lista {titulo}: item1, item2'"
+            criar_lista(user_id, titulo)
+            message = f"📋 Lista '{titulo}' criada!"
 
         elif action == "add_list_item":
             titulo = data.get("lista", "")
@@ -196,7 +200,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     add_item_lista(user_id, lista.id, item)
                 message = f"✅ {len(itens)} item(s) adicionado(s) à lista '{lista.titulo}'!"
             else:
-                message = f"Lista '{titulo}' não encontrada. Crie primeiro com 'cria lista {titulo}'."
+                message = f"Lista '{titulo}' não encontrada."
 
         elif action == "show_list":
             titulo = data.get("lista", "")
@@ -205,7 +209,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 itens = get_itens_lista(lista.id)
                 if itens:
                     linhas = []
-                    for i, item in enumerate(itens, 1):
+                    for item in itens:
                         status = "✅" if item.status == "feito" else "⬜"
                         linhas.append(f"{status} {item.id}. {item.conteudo}")
                     message = f"📋 {lista.titulo}:\n" + "\n".join(linhas)
@@ -258,11 +262,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         elif action == "log_habit":
             nome = data.get("nome", "")
             habitos = list_habitos(user_id)
-            encontrado = None
-            for h in habitos:
-                if nome.lower() in h.nome.lower() or h.nome.lower() in nome.lower():
-                    encontrado = h
-                    break
+            encontrado = next((h for h in habitos if nome.lower() in h.nome.lower()), None)
             if encontrado:
                 registrar_habito(user_id, encontrado.id)
                 streak = get_streak(user_id, encontrado.id)
@@ -412,6 +412,10 @@ async def executar_delete(update, user_id, action, data):
                 await update.message.reply_text(f"Nota {nota_id} apagada. ✅")
             else:
                 await update.message.reply_text("Nenhuma nota encontrada.")
+
+        elif action == "delete_all_notes":
+            apagar_todas_notas(user_id)
+            await update.message.reply_text("Todas as notas foram apagadas. ✅")
 
         elif action == "delete_habit":
             habito_id = data.get("id")
