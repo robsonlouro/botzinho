@@ -1,17 +1,152 @@
-from app.models import engine
-from sqlalchemy import text
+import threading
+import uvicorn
+import httpx
+import json
+import re
+from datetime import datetime, timedelta
+from fastapi import FastAPI, Request
+from fastapi.responses import PlainTextResponse, JSONResponse
+import os
+from app.bot import run_bot, processar_action
+from app.ai import process_message, gerar_ajuda
+from dotenv import load_dotenv
 
-print("Migrando colunas para BIGINT...")
-with engine.connect() as conn:
-    tabelas = [
-        "lembretes", "notas", "usuarios",
-        "habitos", "registros_habitos", "listas", "itens_lista"
-    ]
-    for tabela in tabelas:
-        try:
-            conn.execute(text(f"ALTER TABLE {tabela} ALTER COLUMN user_id TYPE BIGINT"))
-            print(f"OK: {tabela}")
-        except Exception as e:
-            print(f"ERRO {tabela}: {e}")
-    conn.commit()
-print("Migracao concluida!")
+load_dotenv()
+
+app = FastAPI()
+
+VERIFY_TOKEN = "botzinho2026"
+WHATSAPP_TOKEN = os.getenv("WHATSAPP_TOKEN")
+WHATSAPP_PHONE_ID = os.getenv("WHATSAPP_PHONE_ID")
+
+pending_wa = {}
+
+@app.get("/webhook/whatsapp")
+async def verificar_webhook(request: Request):
+    mode = request.query_params.get("hub.mode")
+    token = request.query_params.get("hub.verify_token")
+    challenge = request.query_params.get("hub.challenge")
+    if mode == "subscribe" and token == VERIFY_TOKEN:
+        return PlainTextResponse(content=challenge)
+    return PlainTextResponse(content="Token inválido", status_code=403)
+
+@app.post("/webhook/whatsapp")
+async def receber_mensagem(request: Request):
+    data = await request.json()
+    print(f">>> WhatsApp recebido: {data}", flush=True)
+
+    try:
+        entry = data["entry"][0]
+        changes = entry["changes"][0]
+        value = changes["value"]
+
+        if "messages" not in value:
+            return JSONResponse({"status": "ok"})
+
+        message = value["messages"][0]
+        from_number = message["from"]
+        msg_text = message.get("text", {}).get("body", "")
+
+        if not msg_text:
+            return JSONResponse({"status": "ok"})
+
+        print(f">>> WhatsApp de {from_number}: {msg_text}", flush=True)
+
+        user_id = int(from_number)
+
+        from app.ai import client as ai_client
+        from app.database import registrar_usuario
+        registrar_usuario(user_id, from_number)
+
+        # Confirmacao pendente
+        if user_id in pending_wa:
+            check = ai_client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": "Voce deve identificar se o usuario esta CONFIRMANDO ou CANCELANDO uma acao. Palavras como sim, pode, apaga, confirmo, vai, bora, ok, claro = confirmou: true. Palavras como nao, cancela, para, esquece = confirmou: false. Responda APENAS com JSON: {\"confirmou\": true} ou {\"confirmou\": false}"},
+                    {"role": "user", "content": msg_text}
+                ],
+                response_format={"type": "json_object"}
+            )
+            resultado = json.loads(check.choices[0].message.content)
+            if resultado.get("confirmou"):
+                pending = pending_wa.pop(user_id)
+                reply = await processar_delete_wa(user_id, pending["action"], pending["data"])
+            else:
+                pending_wa.pop(user_id)
+                reply = "Cancelado. Nenhum dado foi apagado."
+            await enviar_whatsapp(from_number, reply)
+            return JSONResponse({"status": "ok"})
+
+        response_str = process_message(user_id, msg_text, nome="CecilIA")
+        reply, pending = await processar_action(user_id, msg_text, response_str, canal="whatsapp")
+
+        if pending:
+            pending_wa[user_id] = pending
+
+        await enviar_whatsapp(from_number, reply)
+
+    except Exception as e:
+        print(f">>> ERRO WhatsApp: {e}", flush=True)
+
+    return JSONResponse({"status": "ok"})
+
+async def processar_delete_wa(user_id, action, data):
+    from app.database import (apagar_todos_gastos, apagar_gastos_filtrado,
+                               apagar_todos_lembretes, apagar_lembretes_filtrado,
+                               apagar_nota, list_notas, apagar_todas_notas,
+                               apagar_habito, apagar_lista)
+    try:
+        if action == "delete_all_expenses":
+            apagar_todos_gastos()
+            return "Todos os gastos foram apagados."
+        elif action == "delete_all_reminders":
+            apagar_todos_lembretes(user_id)
+            return "Todos os lembretes foram apagados."
+        elif action == "delete_all_notes":
+            apagar_todas_notas(user_id)
+            return "Todas as notas foram apagadas. ✅"
+        elif action == "delete_note":
+            nota_id = data.get("id")
+            if not nota_id:
+                notas = list_notas(user_id)
+                if notas:
+                    nota_id = notas[0].id
+            if nota_id:
+                apagar_nota(int(nota_id), user_id)
+                return f"Nota {nota_id} apagada. ✅"
+        elif action == "delete_habit":
+            apagar_habito(user_id, data.get("id"))
+            return f"Hábito apagado. ✅"
+        elif action == "delete_list":
+            apagar_lista(user_id, data.get("lista_id"))
+            return f"Lista apagada. ✅"
+    except Exception as e:
+        print(f">>> ERRO delete WA: {e}", flush=True)
+        return "Erro ao apagar."
+
+async def enviar_whatsapp(to: str, message: str):
+    url = f"https://graph.facebook.com/v18.0/{WHATSAPP_PHONE_ID}/messages"
+    headers = {
+        "Authorization": f"Bearer {WHATSAPP_TOKEN}",
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "messaging_product": "whatsapp",
+        "to": to,
+        "type": "text",
+        "text": {"body": message}
+    }
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(url, json=payload, headers=headers)
+        print(f">>> WhatsApp enviado: {resp.status_code} {resp.text}", flush=True)
+
+def rodar_fastapi():
+    port = int(os.getenv("PORT", 8000))
+    uvicorn.run(app, host="0.0.0.0", port=port)
+
+if __name__ == "__main__":
+    thread = threading.Thread(target=rodar_fastapi, daemon=True)
+    thread.start()
+    run_bot()
+    
