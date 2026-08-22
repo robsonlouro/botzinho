@@ -1,10 +1,17 @@
-from app.models import Base, engine
+from app.models import engine
+from sqlalchemy import text
 
-print("Criando tabelas...")
-Base.metadata.create_all(engine)
-print("Tabelas criadas!")
-
-from sqlalchemy import inspect
-inspector = inspect(engine)
-tabelas = inspector.get_table_names()
-print(f"Tabelas existentes: {tabelas}")
+print("Migrando colunas para BIGINT...")
+with engine.connect() as conn:
+    tabelas = [
+        "lembretes", "notas", "usuarios",
+        "habitos", "registros_habitos", "listas", "itens_lista"
+    ]
+    for tabela in tabelas:
+        try:
+            conn.execute(text(f"ALTER TABLE {tabela} ALTER COLUMN user_id TYPE BIGINT"))
+            print(f"OK: {tabela}")
+        except Exception as e:
+            print(f"ERRO {tabela}: {e}")
+    conn.commit()
+print("Migracao concluida!")
