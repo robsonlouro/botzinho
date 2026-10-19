@@ -3,7 +3,7 @@ import logging
 import re
 from datetime import datetime, timedelta
 from telegram import Update
-from telegram.ext import Application, MessageHandler, filters, ContextTypes
+from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
 import os
 from dotenv import load_dotenv
 from app.ai import process_message, client, gerar_ajuda
@@ -445,10 +445,30 @@ async def executar_delete(update, user_id, action, data):
         print(">>> ERRO ao executar exclusao", flush=True)
 
 
-def run_bot():
+async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "Olá! Eu sou o Theo. Posso ajudar com tarefas, gastos, lembretes, "
+        "notas, listas e hábitos. Envie uma mensagem para começar."
+    )
+
+
+def create_application():
     token = os.getenv("TELEGRAM_TOKEN")
+    if not token:
+        raise RuntimeError("TELEGRAM_TOKEN nao configurado")
+
     app = Application.builder().token(token).build()
+    app.add_handler(CommandHandler(["start", "help"], start_command))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
-    app.post_init = lambda a: init_scheduler(a)
+
+    async def post_init(application):
+        await init_scheduler(application)
+
+    app.post_init = post_init
+    return app
+
+
+def run_bot():
+    app = create_application()
     print("Botzinho rodando...")
     app.run_polling()
