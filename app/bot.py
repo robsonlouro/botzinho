@@ -37,7 +37,7 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
         prazo = None
         if data.get("prazo"):
             prazo = datetime.strptime(data["prazo"], "%Y-%m-%d %H:%M")
-        add_tarefa(data.get("descricao", user_message), data.get("categoria", "pessoal"), prazo)
+        add_tarefa(user_id, data.get("descricao", user_message), data.get("categoria", "pessoal"), prazo)
         if data.get("lembrete_em"):
             lembrete_em = datetime.strptime(data["lembrete_em"], "%Y-%m-%d %H:%M")
             descricao_lembrete = f"Prazo se aproximando: {data.get('descricao', user_message)}"
@@ -46,7 +46,7 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
             message += f"\n🔔 Lembrete criado para {lembrete_em.strftime('%d/%m às %H:%M')}"
 
     elif action == "list_tasks":
-        tarefas = list_tarefas(data.get("categoria"))
+        tarefas = list_tarefas(user_id, data.get("categoria"))
         if tarefas:
             linhas = []
             for t in tarefas:
@@ -61,7 +61,7 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
     elif action == "complete_task":
         tarefa_id = data.get("id")
         if tarefa_id:
-            complete_tarefa(int(tarefa_id))
+            complete_tarefa(user_id, int(tarefa_id))
 
     elif action == "add_expense":
         valor = float(data.get("valor", 0))
@@ -97,7 +97,7 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
                                 data_gasto = datetime(ano, mes, dia)
                             except ValueError:
                                 pass
-            add_gasto(data.get("descricao", user_message), valor, data.get("categoria", "outros"), data_gasto)
+            add_gasto(user_id, data.get("descricao", user_message), valor, data.get("categoria", "outros"), data_gasto)
         else:
             message = "Nao consegui identificar o valor. Pode repetir?"
 
@@ -179,7 +179,7 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
         titulo = data.get("lista", "")
         lista = get_lista(user_id, titulo)
         if lista:
-            itens = get_itens_lista(lista.id)
+            itens = get_itens_lista(user_id, lista.id)
             if itens:
                 linhas = []
                 for item in itens:
@@ -198,7 +198,7 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
     elif action == "check_list_item":
         item_id = data.get("item_id")
         if item_id:
-            marcar_item(int(item_id))
+            marcar_item(user_id, int(item_id))
             message = f"✅ Item {item_id} marcado como feito!"
         else:
             message = "Qual o número do item?"
@@ -321,7 +321,7 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
             data_inicio = datetime.strptime(data["data_inicio"], "%Y-%m-%d")
         if data.get("data_fim"):
             data_fim = datetime.strptime(data["data_fim"], "%Y-%m-%d").replace(hour=23, minute=59, second=59)
-        total, gastos = list_gastos(data_inicio, data_fim)
+        total, gastos = list_gastos(user_id, data_inicio, data_fim)
         if gastos:
             lista = "\n".join([f"- {g.descricao}: R${g.valor:.2f} ({g.categoria}) [{g.criado_em.strftime('%d/%m')}]" for g in gastos])
             message = f"Gastos:\n{lista}\n\nTotal: R${total:.2f}"
@@ -360,8 +360,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     try:
         response_str = process_message(user_id, user_message, nome="Theo")
-        print(f">>> AI JSON: {response_str}", flush=True)
-
         action = json.loads(response_str).get("action")
 
         if action == "resumo_matinal":
@@ -387,16 +385,15 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def executar_delete(update, user_id, action, data):
-    print(f">>> EXECUTAR_DELETE: action={action} data={data}", flush=True)
     try:
         if action == "delete_all_expenses":
-            apagar_todos_gastos()
+            apagar_todos_gastos(user_id)
             await update.message.reply_text("Todos os gastos foram apagados.")
 
         elif action == "delete_expenses_filter":
             data_inicio = datetime.strptime(data["data_inicio"], "%Y-%m-%d") if data.get("data_inicio") else None
             data_fim = datetime.strptime(data["data_fim"], "%Y-%m-%d").replace(hour=23, minute=59, second=59) if data.get("data_fim") else None
-            total = apagar_gastos_filtrado(data_inicio, data_fim, data.get("categoria"), data.get("descricao"))
+            total = apagar_gastos_filtrado(user_id, data_inicio, data_fim, data.get("categoria"), data.get("descricao"))
             await update.message.reply_text(f"{total} gasto(s) apagado(s).")
 
         elif action == "delete_all_reminders":
@@ -445,7 +442,7 @@ async def executar_delete(update, user_id, action, data):
 
     except Exception as e:
         await update.message.reply_text("Erro ao apagar. Tente novamente.")
-        print(f">>> ERRO delete: {e}", flush=True)
+        print(">>> ERRO ao executar exclusao", flush=True)
 
 
 def run_bot():
@@ -455,4 +452,3 @@ def run_bot():
     app.post_init = lambda a: init_scheduler(a)
     print("Botzinho rodando...")
     app.run_polling()
-    
