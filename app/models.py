@@ -20,6 +20,7 @@ Base = declarative_base()
 class Tarefa(Base):
     __tablename__ = "tarefas"
     id = Column(Integer, primary_key=True)
+    user_id = Column(BigInteger, nullable=True)
     descricao = Column(String)
     categoria = Column(String)
     status = Column(String, default="aberta")
@@ -29,6 +30,7 @@ class Tarefa(Base):
 class Gasto(Base):
     __tablename__ = "gastos"
     id = Column(Integer, primary_key=True)
+    user_id = Column(BigInteger, nullable=True)
     descricao = Column(String)
     valor = Column(Float)
     categoria = Column(String)

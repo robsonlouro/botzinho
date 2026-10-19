@@ -69,7 +69,7 @@ async def enviar_resumo_matinal():
         try:
             partes = ["🌅 Bom dia! Aqui está seu resumo:\n"]
 
-            tarefas = list_tarefas()
+            tarefas = list_tarefas(user_id)
             if tarefas:
                 partes.append("📋 Tarefas abertas:")
                 for t in tarefas:
@@ -92,7 +92,7 @@ async def enviar_resumo_matinal():
 
             ontem = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=1)
             hoje_inicio = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-            total, gastos = list_gastos(ontem, hoje_inicio)
+            total, gastos = list_gastos(user_id, ontem, hoje_inicio)
             if gastos:
                 partes.append(f"\n💸 Gastos de ontem: R${total:.2f}")
                 for g in gastos:
@@ -123,7 +123,7 @@ async def enviar_relatorio_semanal():
 
             partes = ["📊 Relatório semanal:\n"]
 
-            total, gastos = list_gastos(inicio_semana, fim_semana)
+            total, gastos = list_gastos(user_id, inicio_semana, fim_semana)
             if gastos:
                 por_categoria = {}
                 for g in gastos:
@@ -135,7 +135,7 @@ async def enviar_relatorio_semanal():
             else:
                 partes.append("💸 Nenhum gasto registrado essa semana.")
 
-            tarefas_abertas = list_tarefas()
+            tarefas_abertas = list_tarefas(user_id)
             partes.append(f"\n📋 Tarefas abertas: {len(tarefas_abertas)}")
             if tarefas_abertas:
                 for t in tarefas_abertas:

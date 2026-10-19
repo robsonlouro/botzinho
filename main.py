@@ -1,4 +1,6 @@
 import threading
+import hashlib
+import hmac
 import uvicorn
 import httpx
 import json
@@ -6,8 +8,10 @@ import re
 from datetime import datetime, timedelta
 from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse, JSONResponse
+from telegram import Update
 import os
-from app.bot import run_bot, processar_action
+from app.bot import create_application, run_bot, processar_action
+from app.scheduler import init_scheduler
 from app.ai import process_message, gerar_ajuda
 from dotenv import load_dotenv
 
@@ -15,11 +19,35 @@ load_dotenv()
 
 app = FastAPI()
 
-VERIFY_TOKEN = "botzinho2026"
+VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN")
+WHATSAPP_APP_SECRET = os.getenv("WHATSAPP_APP_SECRET")
 WHATSAPP_TOKEN = os.getenv("WHATSAPP_TOKEN")
 WHATSAPP_PHONE_ID = os.getenv("WHATSAPP_PHONE_ID")
+TELEGRAM_WEBHOOK_URL = os.getenv("TELEGRAM_WEBHOOK_URL")
+TELEGRAM_WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET")
 
 pending_wa = {}
+telegram_app = None
+
+
+@app.get("/healthz")
+async def healthz():
+    return JSONResponse({"status": "ok"})
+
+
+@app.post("/webhook/telegram")
+async def receber_telegram(request: Request):
+    if telegram_app is None or not TELEGRAM_WEBHOOK_SECRET:
+        return JSONResponse({"error": "telegram webhook nao configurado"}, status_code=503)
+    if request.headers.get("x-telegram-bot-api-secret-token") != TELEGRAM_WEBHOOK_SECRET:
+        return JSONResponse({"error": "assinatura invalida"}, status_code=401)
+    try:
+        data = await request.json()
+        update = Update.de_json(data, telegram_app.bot)
+        await telegram_app.update_queue.put(update)
+    except Exception:
+        return JSONResponse({"error": "payload invalido"}, status_code=400)
+    return JSONResponse({"status": "ok"})
 
 @app.get("/webhook/whatsapp")
 async def verificar_webhook(request: Request):
@@ -32,8 +60,20 @@ async def verificar_webhook(request: Request):
 
 @app.post("/webhook/whatsapp")
 async def receber_mensagem(request: Request):
-    data = await request.json()
-    print(f">>> WhatsApp recebido: {data}", flush=True)
+    raw_body = await request.body()
+    if not WHATSAPP_APP_SECRET:
+        print(">>> WHATSAPP_APP_SECRET nao configurado; webhook rejeitado", flush=True)
+        return JSONResponse({"error": "webhook nao configurado"}, status_code=503)
+    signature = request.headers.get("x-hub-signature-256", "")
+    expected = "sha256=" + hmac.new(
+        WHATSAPP_APP_SECRET.encode(), raw_body, hashlib.sha256
+    ).hexdigest()
+    if not hmac.compare_digest(signature, expected):
+        return JSONResponse({"error": "assinatura invalida"}, status_code=401)
+    try:
+        data = json.loads(raw_body)
+    except json.JSONDecodeError:
+        return JSONResponse({"error": "payload invalido"}, status_code=400)
 
     try:
         entry = data["entry"][0]
@@ -50,7 +90,7 @@ async def receber_mensagem(request: Request):
         if not msg_text:
             return JSONResponse({"status": "ok"})
 
-        print(f">>> WhatsApp de {from_number}: {msg_text}", flush=True)
+        print(">>> Mensagem WhatsApp recebida", flush=True)
 
         user_id = int(from_number)
 
@@ -98,7 +138,7 @@ async def processar_delete_wa(user_id, action, data):
                                apagar_habito, apagar_lista)
     try:
         if action == "delete_all_expenses":
-            apagar_todos_gastos()
+            apagar_todos_gastos(user_id)
             return "Todos os gastos foram apagados."
         elif action == "delete_all_reminders":
             apagar_todos_lembretes(user_id)
@@ -145,8 +185,38 @@ def rodar_fastapi():
     port = int(os.getenv("PORT", 8000))
     uvicorn.run(app, host="0.0.0.0", port=port)
 
+
+@app.on_event("startup")
+async def iniciar_telegram_webhook():
+    global telegram_app
+    if not TELEGRAM_WEBHOOK_URL:
+        return
+    if not TELEGRAM_WEBHOOK_SECRET:
+        raise RuntimeError("TELEGRAM_WEBHOOK_SECRET nao configurado")
+    telegram_app = create_application()
+    await telegram_app.initialize()
+    await telegram_app.start()
+    await init_scheduler(telegram_app)
+    webhook_url = TELEGRAM_WEBHOOK_URL.rstrip("/") + "/webhook/telegram"
+    await telegram_app.bot.set_webhook(
+        url=webhook_url,
+        secret_token=TELEGRAM_WEBHOOK_SECRET,
+        allowed_updates=Update.ALL_TYPES,
+    )
+
+
+@app.on_event("shutdown")
+async def encerrar_telegram_webhook():
+    if telegram_app is not None:
+        await telegram_app.stop()
+        await telegram_app.shutdown()
+
+
 if __name__ == "__main__":
-    thread = threading.Thread(target=rodar_fastapi, daemon=True)
-    thread.start()
-    run_bot()
-    
+    if TELEGRAM_WEBHOOK_URL:
+        port = int(os.getenv("PORT", 8000))
+        uvicorn.run(app, host="0.0.0.0", port=port)
+    else:
+        thread = threading.Thread(target=rodar_fastapi, daemon=True)
+        thread.start()
+        run_bot()

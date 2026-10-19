@@ -3,44 +3,44 @@ from datetime import datetime, timedelta
 
 init_db()
 
-def add_tarefa(descricao, categoria, prazo=None):
+def add_tarefa(user_id, descricao, categoria, prazo=None):
     db = SessionLocal()
-    tarefa = Tarefa(descricao=descricao, categoria=categoria, prazo=prazo)
+    tarefa = Tarefa(user_id=user_id, descricao=descricao, categoria=categoria, prazo=prazo)
     db.add(tarefa)
     db.commit()
     tarefa_id = tarefa.id
     db.close()
     return tarefa_id
 
-def list_tarefas(categoria=None):
+def list_tarefas(user_id, categoria=None):
     db = SessionLocal()
-    query = db.query(Tarefa).filter(Tarefa.status == "aberta")
+    query = db.query(Tarefa).filter(Tarefa.user_id == user_id, Tarefa.status == "aberta")
     if categoria:
         query = query.filter(Tarefa.categoria == categoria)
     tarefas = query.all()
     db.close()
     return tarefas
 
-def complete_tarefa(tarefa_id):
+def complete_tarefa(user_id, tarefa_id):
     db = SessionLocal()
-    tarefa = db.query(Tarefa).filter(Tarefa.id == tarefa_id).first()
+    tarefa = db.query(Tarefa).filter(Tarefa.id == tarefa_id, Tarefa.user_id == user_id).first()
     if tarefa:
         tarefa.status = "concluida"
         db.commit()
     db.close()
 
-def add_gasto(descricao, valor, categoria, data_gasto=None):
+def add_gasto(user_id, descricao, valor, categoria, data_gasto=None):
     db = SessionLocal()
-    gasto = Gasto(descricao=descricao, valor=valor, categoria=categoria)
+    gasto = Gasto(user_id=user_id, descricao=descricao, valor=valor, categoria=categoria)
     if data_gasto:
         gasto.criado_em = data_gasto
     db.add(gasto)
     db.commit()
     db.close()
 
-def list_gastos(data_inicio=None, data_fim=None):
+def list_gastos(user_id, data_inicio=None, data_fim=None):
     db = SessionLocal()
-    query = db.query(Gasto)
+    query = db.query(Gasto).filter(Gasto.user_id == user_id)
     if data_inicio:
         query = query.filter(Gasto.criado_em >= data_inicio)
     if data_fim:
@@ -50,15 +50,15 @@ def list_gastos(data_inicio=None, data_fim=None):
     total = sum(g.valor for g in gastos)
     return total, gastos
 
-def apagar_todos_gastos():
+def apagar_todos_gastos(user_id):
     db = SessionLocal()
-    db.query(Gasto).delete(synchronize_session=False)
+    db.query(Gasto).filter(Gasto.user_id == user_id).delete(synchronize_session=False)
     db.commit()
     db.close()
 
-def apagar_gastos_filtrado(data_inicio=None, data_fim=None, categoria=None, descricao=None):
+def apagar_gastos_filtrado(user_id, data_inicio=None, data_fim=None, categoria=None, descricao=None):
     db = SessionLocal()
-    query = db.query(Gasto)
+    query = db.query(Gasto).filter(Gasto.user_id == user_id)
     if data_inicio:
         query = query.filter(Gasto.criado_em >= data_inicio)
     if data_fim:
@@ -278,21 +278,27 @@ def list_listas(user_id):
 
 def add_item_lista(user_id, lista_id, conteudo):
     db = SessionLocal()
+    lista = db.query(Lista).filter(Lista.id == lista_id, Lista.user_id == user_id).first()
+    if not lista:
+        db.close()
+        return None
     item = ItemLista(user_id=user_id, lista_id=lista_id, conteudo=conteudo)
     db.add(item)
     db.commit()
+    item_id = item.id
     db.close()
+    return item_id
 
-def get_itens_lista(lista_id):
+def get_itens_lista(user_id, lista_id):
     db = SessionLocal()
-    itens = db.query(ItemLista).filter(ItemLista.lista_id == lista_id).order_by(ItemLista.id).all()
+    itens = db.query(ItemLista).filter(ItemLista.lista_id == lista_id, ItemLista.user_id == user_id).order_by(ItemLista.id).all()
     db.expunge_all()
     db.close()
     return itens
 
-def marcar_item(item_id, status="feito"):
+def marcar_item(user_id, item_id, status="feito"):
     db = SessionLocal()
-    item = db.query(ItemLista).filter(ItemLista.id == item_id).first()
+    item = db.query(ItemLista).filter(ItemLista.id == item_id, ItemLista.user_id == user_id).first()
     if item:
         item.status = status
         db.commit()
@@ -300,7 +306,12 @@ def marcar_item(item_id, status="feito"):
 
 def apagar_lista(user_id, lista_id):
     db = SessionLocal()
+    lista = db.query(Lista).filter(Lista.id == lista_id, Lista.user_id == user_id).first()
+    if not lista:
+        db.close()
+        return False
     db.query(ItemLista).filter(ItemLista.lista_id == lista_id).delete(synchronize_session=False)
-    db.query(Lista).filter(Lista.id == lista_id, Lista.user_id == user_id).delete(synchronize_session=False)
+    db.delete(lista)
     db.commit()
     db.close()
+    return True
