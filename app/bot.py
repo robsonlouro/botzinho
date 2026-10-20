@@ -21,6 +21,8 @@ from app.search import pesquisar_web
 from app.core.context import UserContext
 from app.services.tasks import TaskService
 from app.services.personal import ExpenseService, ReminderService, NoteService
+from app.services.collections import HabitService, ListService
+from app.core.confirmations import ConfirmationStore
 
 load_dotenv()
 
@@ -28,11 +30,13 @@ logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
-pending_confirmations = {}
+confirmation_store = ConfirmationStore()
 task_service = TaskService()
 expense_service = ExpenseService()
 reminder_service = ReminderService()
 note_service = NoteService()
+habit_service = HabitService()
+list_service = ListService()
 
 
 async def processar_action(user_id, user_message, response_str, canal="telegram"):
@@ -188,25 +192,24 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
 
     elif action == "create_list":
         titulo = data.get("titulo", user_message)
-        criar_lista(user_id, titulo)
+        list_service.create(context, titulo)
         message = f"📋 Lista '{titulo}' criada!"
 
     elif action == "add_list_item":
         titulo = data.get("lista", "")
         itens = data.get("itens", [])
-        lista = get_lista(user_id, titulo)
+        lista = list_service.get(context, titulo)
         if lista:
-            for item in itens:
-                add_item_lista(user_id, lista.id, item)
+            list_service.add_items(context, lista.id, itens)
             message = f"✅ {len(itens)} item(s) adicionado(s) à lista '{lista.titulo}'!"
         else:
             message = f"Lista '{titulo}' não encontrada."
 
     elif action == "show_list":
         titulo = data.get("lista", "")
-        lista = get_lista(user_id, titulo)
+        lista = list_service.get(context, titulo)
         if lista:
-            itens = get_itens_lista(user_id, lista.id)
+            itens = list_service.items(context, lista.id)
             if itens:
                 linhas = []
                 for item in itens:
@@ -216,7 +219,7 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
             else:
                 message = f"Lista '{lista.titulo}' está vazia."
         else:
-            listas = list_listas(user_id)
+            listas = list_service.list(context)
             if listas:
                 message = "Listas disponíveis:\n" + "\n".join([f"• {l.titulo}" for l in listas])
             else:
@@ -225,14 +228,14 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
     elif action == "check_list_item":
         item_id = data.get("item_id")
         if item_id:
-            marcar_item(user_id, int(item_id))
+            list_service.check_item(context, int(item_id))
             message = f"✅ Item {item_id} marcado como feito!"
         else:
             message = "Qual o número do item?"
 
     elif action == "delete_list":
         titulo = data.get("lista", "")
-        lista = get_lista(user_id, titulo)
+        lista = list_service.get(context, titulo)
         if lista:
             pending = {"action": "delete_list", "data": {"lista_id": lista.id, "titulo": lista.titulo}}
             message = f"⚠️ Tem certeza que deseja apagar a lista '{lista.titulo}'?\nResponda sim ou não."
@@ -245,49 +248,49 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
 
     elif action == "create_habit":
         nome = data.get("nome", user_message)
-        criar_habito(user_id, nome)
+        habit_service.create(context, nome)
         message = f"✅ Hábito '{nome}' criado!"
 
     elif action == "list_habits":
-        habitos = list_habitos(user_id)
+        habitos = habit_service.list_active(context)
         if habitos:
-            linhas = [f"{h.id}. {h.nome} — 🔥 {get_streak(user_id, h.id)} dias | {get_registros_semana(user_id, h.id)}x semana" for h in habitos]
+            linhas = [f"{h.id}. {h.nome} — 🔥 {habit_service.streak(context, h.id)} dias | {habit_service.weekly_count(context, h.id)}x semana" for h in habitos]
             message = "💪 Seus hábitos:\n" + "\n".join(linhas)
         else:
             message = "Nenhum hábito cadastrado."
 
     elif action == "log_habit":
         nome = data.get("nome", "")
-        habitos = list_habitos(user_id)
+        habitos = habit_service.list_active(context)
         encontrado = next((h for h in habitos if nome.lower() in h.nome.lower()), None)
         if encontrado:
-            registrar_habito(user_id, encontrado.id)
-            streak = get_streak(user_id, encontrado.id)
+            habit_service.log(context, encontrado.id)
+            streak = habit_service.streak(context, encontrado.id)
             message = f"✅ '{encontrado.nome}' registrado! 🔥 Streak: {streak} dias"
         else:
             message = "Hábito não encontrado."
 
     elif action == "habit_status":
         nome = data.get("nome")
-        habitos = list_habitos(user_id)
+        habitos = habit_service.list_active(context)
         if nome:
             encontrado = next((h for h in habitos if nome.lower() in h.nome.lower()), None)
             if encontrado:
-                streak = get_streak(user_id, encontrado.id)
-                semana = get_registros_semana(user_id, encontrado.id)
+                streak = habit_service.streak(context, encontrado.id)
+                semana = habit_service.weekly_count(context, encontrado.id)
                 message = f"💪 {encontrado.nome}\n🔥 Streak: {streak} dias\n📅 Semana: {semana}x"
             else:
                 message = "Hábito não encontrado."
         else:
             if habitos:
-                linhas = [f"• {h.nome}: 🔥 {get_streak(user_id, h.id)} dias" for h in habitos]
+                linhas = [f"• {h.nome}: 🔥 {habit_service.streak(context, h.id)} dias" for h in habitos]
                 message = "💪 Hábitos:\n" + "\n".join(linhas)
             else:
                 message = "Nenhum hábito cadastrado."
 
     elif action == "delete_habit":
         nome = data.get("nome", "")
-        habitos = list_habitos(user_id)
+        habitos = habit_service.list_active(context)
         encontrado = next((h for h in habitos if nome.lower() in h.nome.lower()), None)
         if encontrado:
             pending = {"action": "delete_habit", "data": {"id": encontrado.id, "nome": encontrado.nome}}
@@ -364,10 +367,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     user_id = update.message.from_user.id
     user_message = update.message.text.strip()
+    user_context = UserContext(user_id=user_id, channel="telegram")
 
     registrar_usuario(user_id, update.message.from_user.first_name)
 
-    if user_id in pending_confirmations:
+    if confirmation_store.has(user_context):
         check = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
@@ -378,10 +382,10 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         resultado = json.loads(check.choices[0].message.content)
         if resultado.get("confirmou"):
-            pending = pending_confirmations.pop(user_id)
+            pending = confirmation_store.pop(user_context)
             await executar_delete(update, user_id, pending["action"], pending["data"])
         else:
-            pending_confirmations.pop(user_id)
+            confirmation_store.clear(user_context)
             await update.message.reply_text("Cancelado. Nenhum dado foi apagado.")
         return
 
@@ -402,7 +406,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         message, pending = await processar_action(user_id, user_message, response_str, canal="telegram")
 
         if pending:
-            pending_confirmations[user_id] = pending
+            confirmation_store.set(user_context, pending["action"], pending["data"])
 
     except Exception as e:
         message = "Ocorreu um erro, tente novamente."
