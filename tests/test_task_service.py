@@ -58,6 +58,15 @@ class TaskServiceTests(unittest.TestCase):
         self.assertTrue(self.service.delete(owner, task_id))
         self.assertEqual(self.service.list_open(owner), [])
 
+    def test_owner_can_delete_multiple_tasks(self):
+        owner = UserContext(user_id=7007, channel="telegram")
+        task_ids = [self.service.create(owner, "primeira tarefa"), self.service.create(owner, "segunda tarefa")]
+
+        deleted = [self.service.delete(owner, task_id) for task_id in task_ids]
+
+        self.assertEqual(deleted, [True, True])
+        self.assertEqual(self.service.list_open(owner), [])
+
 
 if __name__ == "__main__":
     unittest.main()
