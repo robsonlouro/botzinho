@@ -28,7 +28,7 @@ def get_system_prompt(nome="Botzinho"):
     prompt += "Corrija erros de portugues nas descricoes antes de salvar.\n"
     prompt += "Responda SEMPRE em JSON valido com este formato:\n"
     prompt += '{"action": "ACAO", "message": "sua mensagem", "data": {}}\n\n'
-    prompt += "ACOES: add_task, list_tasks, complete_task, add_expense, list_expenses, add_reminder, list_reminders, delete_all_reminders, delete_all_expenses, delete_expenses_filter, delete_reminder_filter, confirm_delete, add_note, list_notes, delete_note, delete_all_notes, resumo_matinal, relatorio_semanal, create_habit, list_habits, log_habit, habit_status, delete_habit, web_search, create_list, add_list_item, show_list, check_list_item, delete_list, ajuda, unknown\n\n"
+    prompt += "ACOES: add_task, list_tasks, complete_task, delete_task, add_expense, list_expenses, add_reminder, list_reminders, delete_all_reminders, delete_all_expenses, delete_expenses_filter, delete_reminder_filter, confirm_delete, add_note, list_notes, delete_note, delete_all_notes, resumo_matinal, relatorio_semanal, create_habit, list_habits, log_habit, habit_status, delete_habit, web_search, create_list, add_list_item, show_list, check_list_item, delete_list, ajuda, unknown\n\n"
 
     prompt += "=== add_task ===\n"
     prompt += 'data: {"descricao": "texto limpo", "categoria": "pessoal ou profissional", "prazo": "YYYY-MM-DD HH:MM ou null", "lembrete_em": "YYYY-MM-DD HH:MM ou null"}\n'
@@ -145,6 +145,10 @@ def get_system_prompt(nome="Botzinho"):
 
     prompt += "=== complete_task ===\n"
     prompt += 'data: {"id": numero}\n\n'
+
+    prompt += "=== delete_task ===\n"
+    prompt += 'data: {"id": numero ou null, "descricao": "texto da tarefa ou null"}\n'
+    prompt += "- Sempre peça confirmação antes de apagar uma tarefa.\n\n"
 
     prompt += "=== web_search ===\n"
     prompt += 'data: {"query": "termo de busca"}\n'
