@@ -86,6 +86,24 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
         if tarefa_id:
             task_service.complete(context, int(tarefa_id))
 
+    elif action == "delete_task":
+        tarefa_id = data.get("id")
+        descricao = data.get("descricao", "")
+        tarefas = task_service.list_open(context)
+        if not tarefa_id and descricao:
+            encontrada = next((t for t in tarefas if descricao.lower() in t.descricao.lower()), None)
+            tarefa_id = encontrada.id if encontrada else None
+            descricao = encontrada.descricao if encontrada else descricao
+        if tarefa_id:
+            tarefa = next((t for t in tarefas if t.id == int(tarefa_id)), None)
+            if tarefa:
+                pending = {"action": "delete_task", "data": {"id": tarefa.id, "descricao": tarefa.descricao}}
+                message = f"⚠️ Tem certeza que deseja apagar a tarefa '{tarefa.descricao}'?\nResponda sim ou não."
+            else:
+                message = "Essa tarefa não está aberta ou não pertence a você."
+        else:
+            message = "Não encontrei essa tarefa. Peça a lista para ver os IDs."
+
     elif action == "add_expense":
         valor = float(data.get("valor", 0))
         if valor > 0:
@@ -456,6 +474,13 @@ async def executar_delete(update, user_id, action, data):
                 await update.message.reply_text(f"Nota {nota_id} apagada. ✅")
             else:
                 await update.message.reply_text("Nenhuma nota encontrada.")
+
+        elif action == "delete_task":
+            tarefa_id = data.get("id")
+            if tarefa_id and task_service.delete(UserContext(user_id=user_id, channel="telegram"), int(tarefa_id)):
+                await update.message.reply_text(f"Tarefa {tarefa_id} apagada. ✅")
+            else:
+                await update.message.reply_text("Tarefa não encontrada ou já apagada.")
 
         elif action == "delete_all_notes":
             apagar_todas_notas(user_id)

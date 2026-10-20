@@ -48,6 +48,16 @@ class TaskServiceTests(unittest.TestCase):
         self.service.complete(owner, task_id)
         self.assertEqual(self.service.list_open(owner), [])
 
+    def test_user_can_delete_own_task_but_not_another_users_task(self):
+        owner = UserContext(user_id=5005, channel="telegram")
+        other_user = UserContext(user_id=6006, channel="telegram")
+        task_id = self.service.create(owner, "apagar somente pelo dono")
+
+        self.assertFalse(self.service.delete(other_user, task_id))
+        self.assertEqual(len(self.service.list_open(owner)), 1)
+        self.assertTrue(self.service.delete(owner, task_id))
+        self.assertEqual(self.service.list_open(owner), [])
+
 
 if __name__ == "__main__":
     unittest.main()

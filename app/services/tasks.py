@@ -31,3 +31,6 @@ class TaskService:
 
     def complete(self, context: UserContext, task_id: int) -> None:
         database.complete_tarefa(context.user_id, task_id)
+
+    def delete(self, context: UserContext, task_id: int) -> bool:
+        return database.delete_tarefa(context.user_id, task_id)

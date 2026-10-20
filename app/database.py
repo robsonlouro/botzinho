@@ -29,6 +29,16 @@ def complete_tarefa(user_id, tarefa_id):
         db.commit()
     db.close()
 
+def delete_tarefa(user_id, tarefa_id):
+    db = SessionLocal()
+    tarefa = db.query(Tarefa).filter(Tarefa.id == tarefa_id, Tarefa.user_id == user_id).first()
+    deleted = tarefa is not None
+    if tarefa:
+        db.delete(tarefa)
+        db.commit()
+    db.close()
+    return deleted
+
 def add_gasto(user_id, descricao, valor, categoria, data_gasto=None):
     db = SessionLocal()
     gasto = Gasto(user_id=user_id, descricao=descricao, valor=valor, categoria=categoria)
