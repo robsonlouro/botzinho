@@ -336,6 +336,16 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
         pending_action = data.get("pending_action")
         pending_data = data.get("pending_data", {})
         summary = data.get("summary", "esses dados")
+        if pending_action in ("delete_task", "delete_tasks"):
+            raw_ids = pending_data.get("ids", pending_data.get("task_ids", pending_data.get("id")))
+            if isinstance(raw_ids, list):
+                task_ids = [int(value) for value in raw_ids]
+            elif raw_ids is not None:
+                task_ids = [int(raw_ids)]
+            else:
+                task_ids = [int(value) for value in re.findall(r"\b\d+\b", summary)]
+            pending_data = {**pending_data, "ids": task_ids}
+            pending_action = "delete_tasks" if len(task_ids) > 1 else "delete_task"
         pending = {"action": pending_action, "data": pending_data}
         message = f"⚠️ Tem certeza que deseja apagar {summary}?\nResponda sim ou não."
 
@@ -489,7 +499,7 @@ async def executar_delete(update, user_id, action, data):
             elif raw_ids is not None:
                 tarefa_ids = [int(raw_ids)]
             else:
-                tarefa_ids = []
+                tarefa_ids = [int(value) for value in re.findall(r"\b\d+\b", str(data.get("descricao", "")))]
             owner_context = UserContext(user_id=user_id, channel="telegram")
             apagadas = sum(1 for tarefa_id in tarefa_ids if task_service.delete(owner_context, tarefa_id))
             if apagadas:
