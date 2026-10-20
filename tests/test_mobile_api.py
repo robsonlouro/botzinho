@@ -1,0 +1,39 @@
+import unittest
+
+from fastapi import HTTPException
+
+from app.mobile_api import MobileAuth, TaskCreateRequest
+
+
+class MobileApiTests(unittest.TestCase):
+    def test_valid_bearer_token_creates_mobile_context(self):
+        auth = MobileAuth(token="token-de-teste", user_id=123)
+
+        context = auth.authenticate("Bearer token-de-teste")
+
+        self.assertEqual(context.user_id, 123)
+        self.assertEqual(context.channel, "mobile")
+
+    def test_invalid_bearer_token_is_rejected(self):
+        auth = MobileAuth(token="token-de-teste", user_id=123)
+
+        with self.assertRaises(HTTPException) as error:
+            auth.authenticate("Bearer token-incorreto")
+
+        self.assertEqual(error.exception.status_code, 401)
+
+    def test_unconfigured_mobile_api_is_not_open(self):
+        auth = MobileAuth(token="", user_id=None)
+
+        with self.assertRaises(HTTPException) as error:
+            auth.authenticate(None)
+
+        self.assertEqual(error.exception.status_code, 503)
+
+    def test_task_payload_requires_non_empty_description(self):
+        with self.assertRaises(ValueError):
+            TaskCreateRequest(description="")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -17,12 +17,14 @@ from app.migrate import migrate
 from app.core.context import UserContext
 from app.core.confirmations import ConfirmationStore
 from app.services.users import UserService
+from app.mobile_api import router as mobile_router
 from dotenv import load_dotenv
 
 load_dotenv()
 migrate()
 
 app = FastAPI()
+app.include_router(mobile_router)
 
 VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN")
 WHATSAPP_APP_SECRET = os.getenv("WHATSAPP_APP_SECRET")
