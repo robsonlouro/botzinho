@@ -14,6 +14,9 @@ from app.bot import create_application, run_bot, processar_action
 from app.scheduler import init_scheduler
 from app.ai import process_message, gerar_ajuda
 from app.migrate import migrate
+from app.core.context import UserContext
+from app.core.confirmations import ConfirmationStore
+from app.services.users import UserService
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -28,7 +31,8 @@ WHATSAPP_PHONE_ID = os.getenv("WHATSAPP_PHONE_ID")
 TELEGRAM_WEBHOOK_URL = os.getenv("TELEGRAM_WEBHOOK_URL")
 TELEGRAM_WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET")
 
-pending_wa = {}
+confirmation_store = ConfirmationStore()
+user_service = UserService()
 telegram_app = None
 
 
@@ -95,13 +99,17 @@ async def receber_mensagem(request: Request):
         print(">>> Mensagem WhatsApp recebida", flush=True)
 
         user_id = int(from_number)
+        user_context = UserContext(
+            user_id=user_id,
+            channel="whatsapp",
+            external_user_id=from_number,
+        )
 
         from app.ai import client as ai_client
-        from app.database import registrar_usuario
-        registrar_usuario(user_id, from_number)
+        user_service.ensure_profile(user_context, from_number)
 
         # Confirmacao pendente
-        if user_id in pending_wa:
+        if confirmation_store.has(user_context):
             check = ai_client.chat.completions.create(
                 model="gpt-4o-mini",
                 messages=[
@@ -112,10 +120,10 @@ async def receber_mensagem(request: Request):
             )
             resultado = json.loads(check.choices[0].message.content)
             if resultado.get("confirmou"):
-                pending = pending_wa.pop(user_id)
+                pending = confirmation_store.pop(user_context)
                 reply = await processar_delete_wa(user_id, pending["action"], pending["data"])
             else:
-                pending_wa.pop(user_id)
+                confirmation_store.clear(user_context)
                 reply = "Cancelado. Nenhum dado foi apagado."
             await enviar_whatsapp(from_number, reply)
             return JSONResponse({"status": "ok"})
@@ -124,7 +132,7 @@ async def receber_mensagem(request: Request):
         reply, pending = await processar_action(user_id, msg_text, response_str, canal="whatsapp")
 
         if pending:
-            pending_wa[user_id] = pending
+            confirmation_store.set(user_context, pending["action"], pending["data"])
 
         await enviar_whatsapp(from_number, reply)
 
