@@ -86,21 +86,28 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
         if tarefa_id:
             task_service.complete(context, int(tarefa_id))
 
-    elif action == "delete_task":
-        tarefa_id = data.get("id")
+    elif action in ("delete_task", "delete_tasks"):
+        raw_ids = data.get("ids", data.get("task_ids", data.get("id")))
+        if isinstance(raw_ids, list):
+            tarefa_ids = [int(value) for value in raw_ids]
+        elif raw_ids is not None:
+            tarefa_ids = [int(raw_ids)]
+        else:
+            tarefa_ids = []
         descricao = data.get("descricao", "")
         tarefas = task_service.list_open(context)
-        if not tarefa_id and descricao:
+        if not tarefa_ids and descricao:
             encontrada = next((t for t in tarefas if descricao.lower() in t.descricao.lower()), None)
-            tarefa_id = encontrada.id if encontrada else None
+            tarefa_ids = [encontrada.id] if encontrada else []
             descricao = encontrada.descricao if encontrada else descricao
-        if tarefa_id:
-            tarefa = next((t for t in tarefas if t.id == int(tarefa_id)), None)
-            if tarefa:
-                pending = {"action": "delete_task", "data": {"id": tarefa.id, "descricao": tarefa.descricao}}
-                message = f"⚠️ Tem certeza que deseja apagar a tarefa '{tarefa.descricao}'?\nResponda sim ou não."
-            else:
-                message = "Essa tarefa não está aberta ou não pertence a você."
+        tarefas_selecionadas = [t for t in tarefas if t.id in tarefa_ids]
+        if tarefas_selecionadas and len(tarefas_selecionadas) == len(tarefa_ids):
+            ids = [t.id for t in tarefas_selecionadas]
+            descricoes = ", ".join(f"'{t.descricao}'" for t in tarefas_selecionadas)
+            pending = {"action": "delete_tasks" if len(ids) > 1 else "delete_task", "data": {"ids": ids, "descricao": descricoes}}
+            message = f"⚠️ Tem certeza que deseja apagar {len(ids)} tarefas: {descricoes}?\nResponda sim ou não." if len(ids) > 1 else f"⚠️ Tem certeza que deseja apagar a tarefa {descricoes}?\nResponda sim ou não."
+        elif tarefa_ids:
+            message = "Uma ou mais tarefas não estão abertas ou não pertencem a você."
         else:
             message = "Não encontrei essa tarefa. Peça a lista para ver os IDs."
 
@@ -475,10 +482,18 @@ async def executar_delete(update, user_id, action, data):
             else:
                 await update.message.reply_text("Nenhuma nota encontrada.")
 
-        elif action == "delete_task":
-            tarefa_id = data.get("id")
-            if tarefa_id and task_service.delete(UserContext(user_id=user_id, channel="telegram"), int(tarefa_id)):
-                await update.message.reply_text(f"Tarefa {tarefa_id} apagada. ✅")
+        elif action in ("delete_task", "delete_tasks"):
+            raw_ids = data.get("ids", data.get("task_ids", data.get("id")))
+            if isinstance(raw_ids, list):
+                tarefa_ids = [int(value) for value in raw_ids]
+            elif raw_ids is not None:
+                tarefa_ids = [int(raw_ids)]
+            else:
+                tarefa_ids = []
+            owner_context = UserContext(user_id=user_id, channel="telegram")
+            apagadas = sum(1 for tarefa_id in tarefa_ids if task_service.delete(owner_context, tarefa_id))
+            if apagadas:
+                await update.message.reply_text(f"{apagadas} tarefa(s) apagada(s). ✅")
             else:
                 await update.message.reply_text("Tarefa não encontrada ou já apagada.")
 
