@@ -22,7 +22,9 @@ from app.core.context import UserContext
 from app.services.tasks import TaskService
 from app.services.personal import ExpenseService, ReminderService, NoteService
 from app.services.collections import HabitService, ListService
+from app.services.users import UserService
 from app.core.confirmations import ConfirmationStore
+from app.core.access import AccessPolicy
 
 load_dotenv()
 
@@ -37,6 +39,8 @@ reminder_service = ReminderService()
 note_service = NoteService()
 habit_service = HabitService()
 list_service = ListService()
+user_service = UserService()
+telegram_access = AccessPolicy.from_environment("AUTHORIZED_TELEGRAM_USER_IDS")
 
 
 async def processar_action(user_id, user_message, response_str, canal="telegram"):
@@ -369,7 +373,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_message = update.message.text.strip()
     user_context = UserContext(user_id=user_id, channel="telegram")
 
-    registrar_usuario(user_id, update.message.from_user.first_name)
+    if not telegram_access.allows(user_id):
+        await update.message.reply_text("Este bot ainda não está autorizado para este usuário.")
+        return
+
+    user_service.ensure_profile(user_context, update.message.from_user.first_name)
 
     if confirmation_store.has(user_context):
         check = client.chat.completions.create(
@@ -477,6 +485,13 @@ async def executar_delete(update, user_id, action, data):
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id if update.effective_user else None
+    if user_id is None or not telegram_access.allows(user_id):
+        await update.message.reply_text("Este bot ainda não está autorizado para este usuário.")
+        return
+
+    user_context = UserContext(user_id=user_id, channel="telegram")
+    user_service.ensure_profile(user_context, update.effective_user.first_name)
     await update.message.reply_text(
         "Olá! Eu sou o Theo. Posso ajudar com tarefas, gastos, lembretes, "
         "notas, listas e hábitos. Envie uma mensagem para começar."
