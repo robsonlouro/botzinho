@@ -13,9 +13,11 @@ import os
 from app.bot import create_application, run_bot, processar_action
 from app.scheduler import init_scheduler
 from app.ai import process_message, gerar_ajuda
+from app.migrate import migrate
 from dotenv import load_dotenv
 
 load_dotenv()
+migrate()
 
 app = FastAPI()
 
