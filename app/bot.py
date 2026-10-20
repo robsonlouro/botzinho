@@ -18,6 +18,8 @@ from app.database import (add_tarefa, list_tarefas, complete_tarefa,
                           add_item_lista, get_itens_lista, marcar_item, apagar_lista)
 from app.scheduler import init_scheduler, agendar_lembrete
 from app.search import pesquisar_web
+from app.core.context import UserContext
+from app.services.tasks import TaskService
 
 load_dotenv()
 
@@ -26,9 +28,11 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 pending_confirmations = {}
+task_service = TaskService()
 
 
 async def processar_action(user_id, user_message, response_str, canal="telegram"):
+    context = UserContext(user_id=user_id, channel=canal)
     response = json.loads(response_str)
     action = response.get("action")
     message = response.get("message") or "Ok!"
@@ -39,7 +43,12 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
         prazo = None
         if data.get("prazo"):
             prazo = datetime.strptime(data["prazo"], "%Y-%m-%d %H:%M")
-        add_tarefa(user_id, data.get("descricao", user_message), data.get("categoria", "pessoal"), prazo)
+        task_service.create(
+            context,
+            data.get("descricao", user_message),
+            data.get("categoria", "pessoal"),
+            prazo,
+        )
         if data.get("lembrete_em"):
             lembrete_em = datetime.strptime(data["lembrete_em"], "%Y-%m-%d %H:%M")
             descricao_lembrete = f"Prazo se aproximando: {data.get('descricao', user_message)}"
@@ -48,7 +57,7 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
             message += f"\n🔔 Lembrete criado para {lembrete_em.strftime('%d/%m às %H:%M')}"
 
     elif action == "list_tasks":
-        tarefas = list_tarefas(user_id, data.get("categoria"))
+        tarefas = task_service.list_open(context, data.get("categoria"))
         if tarefas:
             linhas = []
             for t in tarefas:
@@ -63,7 +72,7 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
     elif action == "complete_task":
         tarefa_id = data.get("id")
         if tarefa_id:
-            complete_tarefa(user_id, int(tarefa_id))
+            task_service.complete(context, int(tarefa_id))
 
     elif action == "add_expense":
         valor = float(data.get("valor", 0))
