@@ -20,6 +20,7 @@ from app.scheduler import init_scheduler, agendar_lembrete
 from app.search import pesquisar_web
 from app.core.context import UserContext
 from app.services.tasks import TaskService
+from app.services.personal import ExpenseService, ReminderService, NoteService
 
 load_dotenv()
 
@@ -29,6 +30,9 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 pending_confirmations = {}
 task_service = TaskService()
+expense_service = ExpenseService()
+reminder_service = ReminderService()
+note_service = NoteService()
 
 
 async def processar_action(user_id, user_message, response_str, canal="telegram"):
@@ -108,7 +112,13 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
                                 data_gasto = datetime(ano, mes, dia)
                             except ValueError:
                                 pass
-            add_gasto(user_id, data.get("descricao", user_message), valor, data.get("categoria", "outros"), data_gasto)
+            expense_service.create(
+                context,
+                data.get("descricao", user_message),
+                valor,
+                data.get("categoria", "outros"),
+                data_gasto,
+            )
         else:
             message = "Nao consegui identificar o valor. Pode repetir?"
 
@@ -119,13 +129,19 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
         frequencia = data.get("frequencia")
         if data_hora_str:
             data_hora = datetime.strptime(data_hora_str, "%Y-%m-%d %H:%M")
-            lembrete_id = add_lembrete(user_id, descricao, data_hora, recorrente, frequencia)
+            lembrete_id = reminder_service.create(
+                context,
+                descricao,
+                data_hora,
+                recorrente,
+                frequencia,
+            )
             agendar_lembrete(user_id, descricao, data_hora, lembrete_id, recorrente, frequencia)
         else:
             message = "Nao consegui identificar a data/hora. Pode repetir?"
 
     elif action == "list_reminders":
-        lembretes = list_lembretes(user_id)
+        lembretes = reminder_service.list_active(context)
         if lembretes:
             lista = "\n".join([f"{l.id}. {l.descricao} - {l.data_hora.strftime('%d/%m %H:%M')}" + (" 🔁" if l.recorrente else "") for l in lembretes])
             message = f"🔔 Lembretes:\n{lista}"
@@ -135,13 +151,13 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
     elif action == "add_note":
         conteudo = data.get("conteudo", user_message)
         tags = data.get("tags")
-        add_nota(user_id, conteudo, tags)
+        note_service.create(context, conteudo, tags)
         tag_str = f" #{tags.replace(',', ' #')}" if tags else ""
         message = f"📝 Nota salva!{tag_str}"
 
     elif action == "list_notes":
         tag = data.get("tag")
-        notas = list_notas(user_id, tag)
+        notas = note_service.list(context, tag)
         if notas:
             linhas = []
             for n in notas:
@@ -332,7 +348,7 @@ async def processar_action(user_id, user_message, response_str, canal="telegram"
             data_inicio = datetime.strptime(data["data_inicio"], "%Y-%m-%d")
         if data.get("data_fim"):
             data_fim = datetime.strptime(data["data_fim"], "%Y-%m-%d").replace(hour=23, minute=59, second=59)
-        total, gastos = list_gastos(user_id, data_inicio, data_fim)
+        total, gastos = expense_service.list(context, data_inicio, data_fim)
         if gastos:
             lista = "\n".join([f"- {g.descricao}: R${g.valor:.2f} ({g.categoria}) [{g.criado_em.strftime('%d/%m')}]" for g in gastos])
             message = f"Gastos:\n{lista}\n\nTotal: R${total:.2f}"
