@@ -7,13 +7,14 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.core.context import UserContext
-from app.services.personal import NoteService
+from app.services.personal import NoteService, ReminderService
 from app.services.tasks import TaskService
 
 
 router = APIRouter(prefix="/api/v1", tags=["mobile"])
 task_service = TaskService()
 note_service = NoteService()
+reminder_service = ReminderService()
 
 
 class MobileAuth:
@@ -59,6 +60,13 @@ class NoteCreateRequest(BaseModel):
     tags: Optional[str] = Field(default=None, max_length=200)
 
 
+class ReminderCreateRequest(BaseModel):
+    description: str = Field(min_length=1, max_length=500)
+    scheduled_at: datetime
+    recurring: bool = False
+    frequency: Optional[str] = Field(default=None, max_length=50)
+
+
 def serialize_task(task) -> dict:
     return {
         "id": task.id,
@@ -79,12 +87,23 @@ def serialize_note(note) -> dict:
     }
 
 
+def serialize_reminder(reminder) -> dict:
+    return {
+        "id": reminder.id,
+        "description": reminder.descricao,
+        "scheduled_at": reminder.data_hora.isoformat() if reminder.data_hora else None,
+        "recurring": reminder.recorrente,
+        "frequency": reminder.frequencia,
+        "active": reminder.ativo,
+    }
+
+
 @router.get("/capabilities")
 def capabilities(context: UserContext = Depends(require_mobile_context)):
     return {
         "platforms": ["android", "ios"],
-        "available": ["tasks", "notes"],
-        "planned": ["reminders", "expenses", "habits", "lists", "companion_state"],
+        "available": ["tasks", "notes", "reminders"],
+        "planned": ["expenses", "habits", "lists", "companion_state"],
     }
 
 
@@ -135,3 +154,24 @@ def create_note(
 ):
     note_id = note_service.create(context, payload.content, payload.tags)
     return {"id": note_id, "status": "created"}
+
+
+@router.get("/reminders")
+def list_reminders(context: UserContext = Depends(require_mobile_context)):
+    reminders = reminder_service.list_active(context)
+    return {"items": [serialize_reminder(reminder) for reminder in reminders]}
+
+
+@router.post("/reminders", status_code=status.HTTP_201_CREATED)
+def create_reminder(
+    payload: ReminderCreateRequest,
+    context: UserContext = Depends(require_mobile_context),
+):
+    reminder_id = reminder_service.create(
+        context,
+        payload.description,
+        payload.scheduled_at,
+        payload.recurring,
+        payload.frequency,
+    )
+    return {"id": reminder_id, "status": "created"}

@@ -2,7 +2,7 @@ import unittest
 
 from fastapi import HTTPException
 
-from app.mobile_api import MobileAuth, NoteCreateRequest, TaskCreateRequest
+from app.mobile_api import MobileAuth, NoteCreateRequest, ReminderCreateRequest, TaskCreateRequest
 
 
 class MobileApiTests(unittest.TestCase):
@@ -41,6 +41,14 @@ class MobileApiTests(unittest.TestCase):
     def test_note_payload_accepts_optional_tags(self):
         note = NoteCreateRequest(content="Ideia para o Theo", tags="produto,ideias")
         self.assertEqual(note.tags, "produto,ideias")
+
+    def test_reminder_payload_requires_schedule(self):
+        with self.assertRaises(ValueError):
+            ReminderCreateRequest(description="Ligar para a mãe")
+
+    def test_reminder_payload_accepts_datetime(self):
+        reminder = ReminderCreateRequest(description="Ligar para a mãe", scheduled_at="2026-12-01T09:00:00")
+        self.assertEqual(reminder.scheduled_at.hour, 9)
 
 
 if __name__ == "__main__":
