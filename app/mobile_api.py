@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from app.core.context import UserContext
 from app.services.personal import NoteService, ReminderService
 from app.services.tasks import TaskService
+from app.scheduler import agendar_lembrete
 
 
 router = APIRouter(prefix="/api/v1", tags=["mobile"])
@@ -171,6 +172,14 @@ def create_reminder(
         context,
         payload.description,
         payload.scheduled_at,
+        payload.recurring,
+        payload.frequency,
+    )
+    agendar_lembrete(
+        context.user_id,
+        payload.description,
+        payload.scheduled_at,
+        reminder_id,
         payload.recurring,
         payload.frequency,
     )
