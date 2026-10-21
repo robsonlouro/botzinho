@@ -2,7 +2,7 @@ import unittest
 
 from fastapi import HTTPException
 
-from app.mobile_api import MobileAuth, TaskCreateRequest
+from app.mobile_api import MobileAuth, NoteCreateRequest, TaskCreateRequest
 
 
 class MobileApiTests(unittest.TestCase):
@@ -33,6 +33,14 @@ class MobileApiTests(unittest.TestCase):
     def test_task_payload_requires_non_empty_description(self):
         with self.assertRaises(ValueError):
             TaskCreateRequest(description="")
+
+    def test_note_payload_requires_non_empty_content(self):
+        with self.assertRaises(ValueError):
+            NoteCreateRequest(content="")
+
+    def test_note_payload_accepts_optional_tags(self):
+        note = NoteCreateRequest(content="Ideia para o Theo", tags="produto,ideias")
+        self.assertEqual(note.tags, "produto,ideias")
 
 
 if __name__ == "__main__":

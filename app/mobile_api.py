@@ -7,11 +7,13 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.core.context import UserContext
+from app.services.personal import NoteService
 from app.services.tasks import TaskService
 
 
 router = APIRouter(prefix="/api/v1", tags=["mobile"])
 task_service = TaskService()
+note_service = NoteService()
 
 
 class MobileAuth:
@@ -52,6 +54,11 @@ class TaskCreateRequest(BaseModel):
     due_at: Optional[datetime] = None
 
 
+class NoteCreateRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=1000)
+    tags: Optional[str] = Field(default=None, max_length=200)
+
+
 def serialize_task(task) -> dict:
     return {
         "id": task.id,
@@ -63,12 +70,21 @@ def serialize_task(task) -> dict:
     }
 
 
+def serialize_note(note) -> dict:
+    return {
+        "id": note.id,
+        "content": note.conteudo,
+        "tags": note.tags,
+        "created_at": note.criada_em.isoformat() if note.criada_em else None,
+    }
+
+
 @router.get("/capabilities")
 def capabilities(context: UserContext = Depends(require_mobile_context)):
     return {
         "platforms": ["android", "ios"],
-        "available": ["tasks"],
-        "planned": ["notes", "reminders", "expenses", "habits", "lists", "companion_state"],
+        "available": ["tasks", "notes"],
+        "planned": ["reminders", "expenses", "habits", "lists", "companion_state"],
     }
 
 
@@ -104,3 +120,18 @@ def complete_task(
 ):
     task_service.complete(context, task_id)
     return {"id": task_id, "status": "completed"}
+
+
+@router.get("/notes")
+def list_notes(context: UserContext = Depends(require_mobile_context)):
+    notes = note_service.list(context)
+    return {"items": [serialize_note(note) for note in notes]}
+
+
+@router.post("/notes", status_code=status.HTTP_201_CREATED)
+def create_note(
+    payload: NoteCreateRequest,
+    context: UserContext = Depends(require_mobile_context),
+):
+    note_id = note_service.create(context, payload.content, payload.tags)
+    return {"id": note_id, "status": "created"}
