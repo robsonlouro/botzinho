@@ -33,7 +33,11 @@ async def disparar_lembrete(user_id, descricao, lembrete_id, recorrente, frequen
     desativar_lembrete(lembrete_id)
 
 def agendar_lembrete(user_id, descricao, data_hora, lembrete_id, recorrente=False, frequencia=None):
-    if data_hora <= datetime.now():
+    # O mobile envia ISO-8601 com timezone (normalmente UTC), enquanto os
+    # lembretes antigos do banco podem ser datetime ingênuos. Compare usando
+    # o mesmo tipo de datetime para não rejeitar o lembrete após persistir.
+    agora = datetime.now(data_hora.tzinfo) if data_hora.tzinfo else datetime.now()
+    if data_hora <= agora:
         if recorrente and frequencia == "diario":
             data_hora = data_hora + timedelta(days=1)
         elif recorrente and frequencia == "semanal":
