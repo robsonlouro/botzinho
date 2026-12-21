@@ -15,6 +15,7 @@ from app.scheduler import init_scheduler
 from app.ai import process_message, gerar_ajuda
 from app.migrate import migrate
 from app.core.context import UserContext
+from app.core.access import AccessPolicy
 from app.core.confirmations import ConfirmationStore
 from app.services.users import UserService
 from app.mobile_api import router as mobile_router
@@ -34,6 +35,8 @@ TELEGRAM_WEBHOOK_URL = os.getenv("TELEGRAM_WEBHOOK_URL")
 TELEGRAM_WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET")
 
 confirmation_store = ConfirmationStore()
+# só estes números são atendidos no WhatsApp (vírgula entre eles, com DDI: 5511999990000); vazio = ninguém
+whatsapp_access = AccessPolicy.from_environment("AUTHORIZED_WHATSAPP_NUMBERS")
 user_service = UserService()
 telegram_app = None
 
@@ -98,9 +101,13 @@ async def receber_mensagem(request: Request):
         if not msg_text:
             return JSONResponse({"status": "ok"})
 
+        user_id = int(from_number)
+        if not whatsapp_access.allows(user_id):
+            print(">>> WhatsApp: número fora da lista autorizada; ignorado", flush=True)
+            return JSONResponse({"status": "ok"})
+
         print(">>> Mensagem WhatsApp recebida", flush=True)
 
-        user_id = int(from_number)
         user_context = UserContext(
             user_id=user_id,
             channel="whatsapp",

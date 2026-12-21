@@ -41,6 +41,8 @@ habit_service = HabitService()
 list_service = ListService()
 user_service = UserService()
 telegram_access = AccessPolicy.from_environment("AUTHORIZED_TELEGRAM_USER_IDS")
+if not telegram_access.configured:
+    print(">>> AUTHORIZED_TELEGRAM_USER_IDS vazio: o bot não atende ninguém no Telegram", flush=True)
 
 
 async def processar_action(user_id, user_message, response_str, canal="telegram"):
